@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Package, 
   Calendar, 
@@ -21,22 +21,60 @@ export default function WarehouseStaffDashboard({
   onUpdateOrder,
   batches = [],
   onSaveBatch,
+  products = [],
 }) {
   // Tabs: 'inventory' (Stok & Batch FEFO), 'picking' (Penyiapan Pesanan)
   const [activeTab, setActiveTab] = useState('inventory');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddBatchModal, setShowAddBatchModal] = useState(false);
 
+  const formatProductOptionLabel = (prod) => {
+    if (!prod) return '';
+    return prod.packagingSize ? `${prod.name} (${prod.packagingSize})` : prod.name;
+  };
+
+  const buildInitialBatchData = (productList) => {
+    const firstProd = Array.isArray(productList) && productList.length > 0 ? productList[0] : null;
+    return {
+      productId: firstProd?.id || '',
+      productName: firstProd ? formatProductOptionLabel(firstProd) : '',
+      productType: firstProd?.type || 'PUPUK',
+      sku: firstProd?.sku || '',
+      batchNumber: '',
+      currentStock: 50,
+      expirationDate: '',
+      location: firstProd?.type === 'PESTISIDA' ? 'Gudang Utama - Rak B2' : 'Gudang Palet A - Blok 2',
+    };
+  };
+
   // Form input batch baru
-  const [newBatchData, setNewBatchData] = useState({
-    productName: 'Pupuk NPK Phonska Plus 15-15-15 + Zinc (50 Kg)',
-    productType: 'PUPUK',
-    sku: 'PPK-NPK-001',
-    batchNumber: '',
-    currentStock: 50,
-    expirationDate: '',
-    location: 'Gudang Palet A - Blok 2',
-  });
+  const [newBatchData, setNewBatchData] = useState(() => buildInitialBatchData(products));
+
+  // Sinkronisasi otomatis pilihan produk saat daftar produk dari database (Admin Penjualan) berubah
+  useEffect(() => {
+    if (!Array.isArray(products) || products.length === 0) return;
+    setNewBatchData((prev) => {
+      const matched = products.find(
+        (p) => String(p.id) === String(prev.productId) || (prev.sku && p.sku === prev.sku)
+      );
+      if (matched) {
+        return {
+          ...prev,
+          productId: matched.id,
+          productName: formatProductOptionLabel(matched),
+          productType: matched.type || 'PUPUK',
+          sku: matched.sku || '',
+        };
+      }
+      return {
+        ...prev,
+        productId: products[0].id,
+        productName: formatProductOptionLabel(products[0]),
+        productType: products[0].type || 'PUPUK',
+        sku: products[0].sku || '',
+      };
+    });
+  }, [products]);
 
   // Helper kalkulasi status FEFO (First Expired First Out)
   const getExpiryAlert = (expDateStr) => {
@@ -59,6 +97,10 @@ export default function WarehouseStaffDashboard({
   // Handler: Tambah Batch Baru
   const handleCreateBatch = (e) => {
     e.preventDefault();
+    if (!newBatchData.sku || !newBatchData.productName) {
+      alert('Harap pilih produk saprodi terlebih dahulu!');
+      return;
+    }
     if (!newBatchData.batchNumber || !newBatchData.expirationDate) {
       alert('Harap lengkapi nomor batch dan tanggal kedaluwarsa!');
       return;
@@ -74,15 +116,7 @@ export default function WarehouseStaffDashboard({
     });
 
     setShowAddBatchModal(false);
-    setNewBatchData({
-      productName: 'Pupuk NPK Phonska Plus 15-15-15 + Zinc (50 Kg)',
-      productType: 'PUPUK',
-      sku: 'PPK-NPK-001',
-      batchNumber: '',
-      currentStock: 50,
-      expirationDate: '',
-      location: 'Gudang Palet A - Blok 2',
-    });
+    setNewBatchData(buildInitialBatchData(products));
   };
 
   // Pesanan yang masuk ke gudang untuk disiapkan
@@ -432,15 +466,31 @@ export default function WarehouseStaffDashboard({
               <div>
                 <label className="block font-mono font-bold text-earth-700 mb-1">Pilih Produk Saprodi</label>
                 <select
-                  value={newBatchData.productName}
-                  onChange={(e) => setNewBatchData({ ...newBatchData, productName: e.target.value })}
+                  value={newBatchData.sku}
+                  onChange={(e) => {
+                    const selected = products.find((p) => p.sku === e.target.value);
+                    if (selected) {
+                      setNewBatchData({
+                        ...newBatchData,
+                        productId: selected.id,
+                        productName: formatProductOptionLabel(selected),
+                        productType: selected.type || 'PUPUK',
+                        sku: selected.sku,
+                      });
+                    }
+                  }}
+                  required
                   className="w-full px-3 py-2 rounded-lg border border-[#ded7c8] font-medium focus:ring-2 focus:ring-agro-600 bg-white text-agro-950"
                 >
-                  <option value="Pupuk NPK Phonska Plus 15-15-15 + Zinc (50 Kg)">Pupuk NPK Phonska Plus 15-15-15 + Zinc (50 Kg)</option>
-                  <option value="Insektisida Prevathon 50 SC (250 ml)">Insektisida Prevathon 50 SC (250 ml)</option>
-                  <option value="Fungisida Amistartop 325 SC (100 ml)">Fungisida Amistartop 325 SC (100 ml)</option>
-                  <option value="Herbisida Gramoxone 276 SL (1 Liter)">Herbisida Gramoxone 276 SL (1 Liter)</option>
-                  <option value="Pupuk Hayati Cair Petroganik Max Bio (5L)">Pupuk Hayati Cair Petroganik Max Bio (5L)</option>
+                  {products.length === 0 ? (
+                    <option value="">Belum ada produk di database (tambahkan via Admin Penjualan)</option>
+                  ) : (
+                    products.map((prod) => (
+                      <option key={prod.id || prod.sku} value={prod.sku}>
+                        {formatProductOptionLabel(prod)} [{prod.sku}]
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 

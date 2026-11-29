@@ -20,11 +20,14 @@ const getPrimaryBaseUrl = () => {
 const FALLBACK_DEV_URL = 'http://localhost:5000/api';
 
 const getAuthHeaders = (token) => {
-  const finalToken = token || localStorage.getItem('cahya_agro_token') || 'jwt-cahya-agro-admin-session';
-  return {
+  const finalToken = token || localStorage.getItem('cahya_agro_token');
+  const headers = {
     'Content-Type': 'application/json',
-    'Authorization': `Bearer ${finalToken}`,
   };
+  if (finalToken) {
+    headers['Authorization'] = `Bearer ${finalToken}`;
+  }
+  return headers;
 };
 
 /**
@@ -96,12 +99,13 @@ export const fetchProductsFromDb = async () => {
       method: 'GET',
     });
 
+    const data = await response.json().catch(() => null);
+
     if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      throw new Error(data?.message || `HTTP error! status: ${response.status}`);
     }
 
-    const data = await response.json();
-    if (data.success && data.data && Array.isArray(data.data.products)) {
+    if (data?.success && data?.data && Array.isArray(data.data.products)) {
       return data.data.products;
     }
     return [];

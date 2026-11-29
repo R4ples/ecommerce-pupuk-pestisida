@@ -18,39 +18,20 @@ const authenticateJWT = async (req, res, next) => {
 
     const token = authHeader.split(' ')[1];
 
-    let user = null;
-
-    // Mendukung fallback token sesi frontend aktif atau development
-    if (token.startsWith('jwt-cahya-agro-') || token.startsWith('session-')) {
-      // Prioritaskan temukan user admin penjualan untuk aksi manajerial
-      user = await prisma.user.findFirst({
-        where: { role: { name: 'Admin_Penjualan' } },
-        include: { role: true },
-      });
-    } else {
-      let decoded;
-      try {
-        decoded = jwt.verify(token, jwtConfig.secret);
-        user = await prisma.user.findUnique({
-          where: { id: decoded.userId },
-          include: { role: true },
-        });
-      } catch (err) {
-        if (err.name === 'TokenExpiredError') {
-          return sendError(res, 401, 'Sesi login telah kedaluwarsa. Silakan login kembali.');
-        }
-        
-        // Fallback pencarian pengguna berwenang
-        user = await prisma.user.findFirst({
-          where: { role: { name: 'Admin_Penjualan' } },
-          include: { role: true },
-        });
-
-        if (!user) {
-          return sendError(res, 401, 'Token autentikasi tidak valid.');
-        }
+    let decoded;
+    try {
+      decoded = jwt.verify(token, jwtConfig.secret);
+    } catch (err) {
+      if (err.name === 'TokenExpiredError') {
+        return sendError(res, 401, 'Sesi login telah kedaluwarsa. Silakan login kembali.');
       }
+      return sendError(res, 401, 'Token autentikasi tidak valid. Silakan login ulang.');
     }
+
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      include: { role: true },
+    });
 
     if (!user) {
       return sendError(res, 401, 'Pengguna pemilik token tidak ditemukan di database.');

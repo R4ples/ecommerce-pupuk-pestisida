@@ -36,6 +36,10 @@ export default function CheckoutModal({
     const orderData = {
       orderNumber: `ORD-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(10000 + Math.random() * 90000)}`,
       orderDate: new Date().toLocaleString('id-ID'),
+      userId: currentUser?.id ?? null,
+      customerEmail: currentUser?.email ? currentUser.email.toLowerCase().trim() : null,
+      customerName: currentUser?.fullName || recipientName,
+      customerPhone: currentUser?.phoneNumber || recipientPhone,
       items: cartItems.map((item) => ({
         id: item.id,
         name: item.name,

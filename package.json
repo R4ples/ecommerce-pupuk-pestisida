@@ -8,16 +8,17 @@
     "frontend"
   ],
   "scripts": {
+    "postinstall": "prisma generate",
     "dev": "node -e \"const { spawn } = require('child_process'); const b = spawn('npm', ['--prefix', 'backend', 'run', 'dev'], { stdio: 'inherit', shell: true }); const f = spawn('npm', ['--prefix', 'frontend', 'run', 'dev'], { stdio: 'inherit', shell: true }); process.on('SIGINT', () => { b.kill(); f.kill(); process.exit(); });\"",
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npm --prefix frontend run dev",
     "install:all": "npm --prefix backend install && npm --prefix frontend install",
-    "prisma:generate": "npm --prefix backend run prisma:generate",
-    "prisma:push": "npm --prefix backend run prisma:push",
-    "prisma:migrate": "npm --prefix backend run prisma:migrate",
+    "prisma:generate": "prisma generate",
+    "prisma:push": "prisma db push",
+    "prisma:migrate": "prisma migrate dev",
     "seed": "npm --prefix backend run seed",
     "start:backend": "npm --prefix backend start",
-    "build": "npm --prefix backend run prisma:generate && npm --prefix frontend run build",
+    "build": "prisma generate && npm --prefix frontend run build",
     "build:frontend": "npm --prefix frontend run build"
   },
   "keywords": [

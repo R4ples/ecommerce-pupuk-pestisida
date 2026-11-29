@@ -18,7 +18,7 @@ import {
   Building
 } from 'lucide-react';
 import CompanyLogo from '../components/CompanyLogo';
-import { saveNewUser, findUserByEmail } from '../utils/storage';
+import { registerWithApi } from '../services/authService';
 
 export default function RegisterPage({ onRegisterSuccess, onNavigateToLogin, onNavigateToHome }) {
   const [fullName, setFullName] = useState('');
@@ -55,7 +55,7 @@ export default function RegisterPage({ onRegisterSuccess, onNavigateToLogin, onN
 
   const pwdStrength = getPasswordStrength(password);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
 
@@ -96,18 +96,9 @@ export default function RegisterPage({ onRegisterSuccess, onNavigateToLogin, onN
       return;
     }
 
-    // Cek duplikasi email
-    const existing = findUserByEmail(email);
-    if (existing) {
-      setErrorMsg('Alamat email sudah terdaftar dalam sistem. Silakan gunakan email lain atau langsung masuk.');
-      return;
-    }
-
     setLoading(true);
-
-    setTimeout(() => {
-      setLoading(false);
-      const result = saveNewUser({
+    try {
+      const registered = await registerWithApi({
         fullName: fullName.trim(),
         groupName: groupName.trim() || 'Mitra Mandiri',
         email: email.trim().toLowerCase(),
@@ -115,24 +106,32 @@ export default function RegisterPage({ onRegisterSuccess, onNavigateToLogin, onN
         password,
         address: address.trim(),
         city: city.trim(),
-        primaryCommodity,
-        landArea,
-        role: 'Pelanggan',
-        status: 'VERIFIED',
       });
 
-      if (!result.success) {
-        setErrorMsg(result.message);
-        return;
-      }
+      const userSummary = {
+        id: registered.userId,
+        fullName: registered.fullName,
+        email: registered.email,
+        role: registered.role || 'Pelanggan',
+        groupName: groupName.trim() || 'Mitra Mandiri',
+        phoneNumber: cleanPhone,
+        address: address.trim(),
+        city: city.trim(),
+        primaryCommodity,
+        landArea,
+        status: 'VERIFIED',
+      };
 
-      // Beritahu parent (App.jsx) segera agar database Admin dan Kepala Cabang langsung tersinkronisasi
       if (onRegisterSuccess) {
-        onRegisterSuccess(result.user, false);
+        onRegisterSuccess(userSummary, false);
       }
 
-      setRegisteredUserResult(result.user);
-    }, 600);
+      setRegisteredUserResult(userSummary);
+    } catch (err) {
+      setErrorMsg(err.message || 'Gagal mendaftarkan akun ke server.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleProceedToLogin = () => {

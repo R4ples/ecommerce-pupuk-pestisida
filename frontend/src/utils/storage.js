@@ -43,163 +43,11 @@ function getRawWithMigration(newKey, legacyKey) {
   return val;
 }
 
-// Initial Seed Data untuk Pesanan
-const INITIAL_ORDERS = [
-  {
-    id: 101,
-    orderNumber: 'ORD-20261102-88192',
-    orderDate: '02/11/2026, 09:15',
-    customerName: 'H. Sudirman (Poktan Tani Jaya)',
-    recipientName: 'H. Sudirman (Poktan Tani Jaya)',
-    customerPhone: '081298457812',
-    recipientPhone: '081298457812',
-    shippingAddress: 'Kompleks Jambi Trade Centre, Jalan Lingkar Selatan Blok D No. 17 19, Kenali Asam Bawah, Kota Baru, Kota Jambi, Jambi',
-    shippingCourier: 'Mobil Operasional Kantor Cabang',
-    shippingNotes: 'Kebutuhan pemupukan musim tanam I - Poktan Tani Jaya',
-    keterangan: 'Kebutuhan pemupukan musim tanam I - Poktan Tani Jaya',
-    trackingNumber: 'SJ-OPR-20261102-88192',
-    shippedAt: '02/11/2026, 11:30',
-    status: 'DIKIRIM',
-    paymentStatus: 'PAID',
-    paymentMethod: 'BRI_VA',
-    totalAmount: 545000,
-    shippingCost: 25000,
-    grandTotal: 570000,
-    items: [
-      { id: 1, name: 'Pupuk NPK Phonska Plus 15-15-15 (50 Kg)', qty: 1, price: 360000, packagingSize: '50 Kg', batch: 'BATCH-2025-NPK109', picked: true },
-      { id: 2, name: 'Insektisida Prevathon 50 SC (250 ml)', qty: 1, price: 185000, packagingSize: '250 ml', batch: 'BATCH-2024-PV882', picked: true },
-    ],
-    statusHistory: [
-      {
-        status: 'MENUNGGU_PEMBAYARAN',
-        timestamp: '02/11/2026, 09:15',
-        actor: 'Pelanggan: H. Sudirman',
-        notes: 'Pesanan dibuat melalui sistem resmi PT Cahya Agro Niaga Tumbuh Indah Kurnia',
-      },
-      {
-        status: 'DIBAYAR',
-        timestamp: '02/11/2026, 09:25',
-        actor: 'Admin Penjualan / Sistem VA',
-        notes: 'Pembayaran tagihan diverifikasi lunas',
-      },
-      {
-        status: 'DIPROSES_GUDANG',
-        timestamp: '02/11/2026, 10:00',
-        actor: 'Admin Penjualan: ZULKARNAIN',
-        notes: 'Diteruskan ke gudang & diterbitkan Surat Jalan SJ-OPR-20261102-88192',
-      },
-      {
-        status: 'DIKIRIM',
-        timestamp: '02/11/2026, 11:30',
-        actor: 'Admin Penjualan: ZULKARNAIN',
-        notes: 'Armada mobil operasional kantor diberangkatkan membawa barang fisik & surat jalan',
-      },
-    ],
-    invoice: {
-      number: 'INV-20261102-0045',
-      status: 'PAID',
-      dueDate: '03/11/2026',
-    },
-  },
-  {
-    id: 102,
-    orderNumber: 'ORD-20261101-77140',
-    orderDate: '01/11/2026, 11:30',
-    customerName: 'Bambang Kusuma',
-    recipientName: 'Bambang Kusuma',
-    customerPhone: '085732194851',
-    recipientPhone: '085732194851',
-    shippingAddress: 'Kec. Sukamandi, Kab. Subang',
-    shippingCourier: 'Mobil Operasional Kantor Cabang',
-    shippingNotes: 'Pengiriman ke lokasi kios tani Desa Sukamandi',
-    keterangan: 'Pengiriman ke lokasi kios tani Desa Sukamandi',
-    trackingNumber: '',
-    status: 'DIBAYAR',
-    paymentStatus: 'PAID',
-    paymentMethod: 'BCA_VA',
-    totalAmount: 810000,
-    shippingCost: 25000,
-    grandTotal: 835000,
-    items: [
-      { id: 4, name: 'Fungisida Amistartop 325 SC (100 ml)', qty: 6, price: 135000, packagingSize: '100 ml', batch: 'BATCH-2024-AMS041', picked: false },
-    ],
-    statusHistory: [
-      {
-        status: 'MENUNGGU_PEMBAYARAN',
-        timestamp: '01/11/2026, 11:30',
-        actor: 'Pelanggan: Bambang Kusuma',
-        notes: 'Pesanan dibuat melalui sistem resmi PT Cahya Agro Niaga Tumbuh Indah Kurnia',
-      },
-      {
-        status: 'DIBAYAR',
-        timestamp: '01/11/2026, 11:45',
-        actor: 'Admin Penjualan / Sistem VA',
-        notes: 'Pembayaran transfer bank terverifikasi',
-      },
-    ],
-    invoice: {
-      number: 'INV-20261101-0046',
-      status: 'PAID',
-      dueDate: '02/11/2026',
-    },
-  },
-];
+// Initial Seed Data untuk Pesanan (Kosong — hanya pesanan nyata yang tersimpan)
+const INITIAL_ORDERS = [];
 
-// Initial Seed Data untuk Batch Gudang
-const INITIAL_BATCHES = [
-  {
-    id: 1,
-    productName: 'Insektisida Prevathon 50 SC (250 ml)',
-    productType: 'PESTISIDA',
-    sku: 'PST-INS-002',
-    batchNumber: 'BATCH-2024-PV882',
-    currentStock: 48,
-    allocatedStock: 8,
-    expirationDate: '2026-12-15',
-    receivedDate: '2024-12-10',
-    location: 'Gudang Utama - Rak B2 (B3 Pestisida Terisolasi)',
-    status: 'AVAILABLE',
-  },
-  {
-    id: 2,
-    productName: 'Pupuk NPK Phonska Plus 15-15-15 (50 Kg)',
-    productType: 'PUPUK',
-    sku: 'PPK-NPK-001',
-    batchNumber: 'BATCH-2025-NPK109',
-    currentStock: 120,
-    allocatedStock: 15,
-    expirationDate: '2028-06-30',
-    receivedDate: '2025-06-01',
-    location: 'Gudang Palet A - Blok 1 (Pupuk Karungan)',
-    status: 'AVAILABLE',
-  },
-  {
-    id: 3,
-    productName: 'Fungisida Amistartop 325 SC (100 ml)',
-    productType: 'PESTISIDA',
-    sku: 'PST-FNG-004',
-    batchNumber: 'BATCH-2024-AMS041',
-    currentStock: 19,
-    allocatedStock: 0,
-    expirationDate: '2026-11-20',
-    receivedDate: '2024-11-15',
-    location: 'Gudang Utama - Rak B4',
-    status: 'AVAILABLE',
-  },
-  {
-    id: 4,
-    productName: 'Herbisida Gramoxone 276 SL (1 Liter)',
-    productType: 'PESTISIDA',
-    sku: 'PST-HRB-005',
-    batchNumber: 'BATCH-2025-GRX912',
-    currentStock: 65,
-    allocatedStock: 5,
-    expirationDate: '2027-08-25',
-    receivedDate: '2025-08-10',
-    location: 'Gudang Utama - Rak B1',
-    status: 'AVAILABLE',
-  },
-];
+// Initial Seed Data untuk Batch Gudang (Kosong — hanya batch fisik nyata yang diinput)
+const INITIAL_BATCHES = [];
 
 // Initial Seed Data untuk Produk
 const INITIAL_PRODUCTS = [
@@ -294,14 +142,25 @@ const INITIAL_PRODUCTS = [
 ];
 
 // 1. ORDERS STORAGE FUNCTIONS
+const ORDERS_RESET_FLAG = 'cahya_agro_orders_cleared_v1';
+
 export const getStoredOrders = () => {
   try {
+    if (!localStorage.getItem(ORDERS_RESET_FLAG)) {
+      localStorage.removeItem(STORAGE_KEYS.ORDERS);
+      localStorage.removeItem(LEGACY_STORAGE_KEYS.ORDERS);
+      localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify([]));
+      localStorage.setItem(ORDERS_RESET_FLAG, '1');
+      return [];
+    }
+
     const raw = getRawWithMigration(STORAGE_KEYS.ORDERS, LEGACY_STORAGE_KEYS.ORDERS);
     if (!raw) {
       localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(INITIAL_ORDERS));
       return INITIAL_ORDERS;
     }
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
   } catch (e) {
     return INITIAL_ORDERS;
   }
@@ -412,14 +271,25 @@ export const updateStoredOrder = (orderId, updates) => {
 };
 
 // 2. BATCHES STORAGE FUNCTIONS
+const BATCHES_RESET_FLAG = 'cahya_agro_batches_cleared_v1';
+
 export const getStoredBatches = () => {
   try {
+    if (!localStorage.getItem(BATCHES_RESET_FLAG)) {
+      localStorage.removeItem(STORAGE_KEYS.BATCHES);
+      localStorage.removeItem(LEGACY_STORAGE_KEYS.BATCHES);
+      localStorage.setItem(STORAGE_KEYS.BATCHES, JSON.stringify([]));
+      localStorage.setItem(BATCHES_RESET_FLAG, '1');
+      return [];
+    }
+
     const raw = getRawWithMigration(STORAGE_KEYS.BATCHES, LEGACY_STORAGE_KEYS.BATCHES);
     if (!raw) {
       localStorage.setItem(STORAGE_KEYS.BATCHES, JSON.stringify(INITIAL_BATCHES));
       return INITIAL_BATCHES;
     }
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
   } catch (e) {
     return INITIAL_BATCHES;
   }

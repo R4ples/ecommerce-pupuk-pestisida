@@ -110,16 +110,52 @@ export default function BranchManagerDashboard({
   const [newMissionInput, setNewMissionInput] = useState('');
   const [settingsSavedNotice, setSettingsSavedNotice] = useState(false);
 
-  // 5. State Fitur "Kelola Pengguna & Hak Akses" (Requirement 1: Kepala Cabang User Management)
-  const [localUsers, setLocalUsers] = useState(() => (usersList && usersList.length > 0 ? usersList : getStoredUsers()));
-  
+  // 5. State Fitur "Kelola Pengguna & Hak Akses" (Single Source of Truth dari Database)
+  const [localUsers, setLocalUsers] = useState(() => (Array.isArray(usersList) ? usersList : []));
+  const [isSavingUser, setIsSavingUser] = useState(false);
+
   useEffect(() => {
-    if (usersList && usersList.length > 0) {
+    if (Array.isArray(usersList)) {
       setLocalUsers(usersList);
-    } else {
-      setLocalUsers(getStoredUsers());
     }
   }, [usersList, activeTab]);
+
+  // Nama Pimpinan Eksekutif selalu diambil secara dinamis berdasarkan ID & role Kepala_Cabang dari database
+  const activeBranchManagerUser = useMemo(() => {
+    if (currentUser?.role === 'Kepala_Cabang') {
+      const fromDb = localUsers.find(
+        (u) => String(u.id) === String(currentUser.id) && u.role === 'Kepala_Cabang'
+      );
+      return fromDb || currentUser;
+    }
+    return (
+      localUsers.find((u) => u.role === 'Kepala_Cabang' && u.status !== 'NONAKTIF') ||
+      localUsers.find((u) => u.role === 'Kepala_Cabang') ||
+      null
+    );
+  }, [currentUser, localUsers]);
+
+  const executiveLeaderName =
+    activeBranchManagerUser?.fullName ||
+    formData.management?.branchManagerName ||
+    'Kepala Cabang';
+
+  useEffect(() => {
+    if (activeBranchManagerUser?.fullName) {
+      setFormData((prev) => {
+        if (prev.management?.branchManagerName === activeBranchManagerUser.fullName) {
+          return prev;
+        }
+        return {
+          ...prev,
+          management: {
+            ...prev.management,
+            branchManagerName: activeBranchManagerUser.fullName,
+          },
+        };
+      });
+    }
+  }, [activeBranchManagerUser?.fullName]);
 
   const [userSearch, setUserSearch] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState('ALL');
@@ -208,9 +244,9 @@ export default function BranchManagerDashboard({
     });
   };
 
-  const handleSaveUserEdit = (e) => {
+  const handleSaveUserEdit = async (e) => {
     e.preventDefault();
-    if (!editingUser) return;
+    if (!editingUser || isSavingUser) return;
 
     if (!editFormData.fullName.trim()) {
       alert('Nama lengkap pengguna wajib diisi.');
@@ -226,26 +262,35 @@ export default function BranchManagerDashboard({
       city: editFormData.city.trim(),
     };
 
-    if (onUpdateUserAccount) {
-      onUpdateUserAccount(editingUser.id, updates);
-    } else {
-      const updatedList = updateStoredUserAccount(editingUser.id, updates);
-      setLocalUsers(updatedList);
+    setIsSavingUser(true);
+    try {
+      let savedUser = null;
+      if (onUpdateUserAccount) {
+        const result = await onUpdateUserAccount(editingUser.id, updates);
+        savedUser = result?.user || null;
+      }
+
+      setLocalUsers((prev) =>
+        prev.map((u) => (String(u.id) === String(editingUser.id) ? { ...u, ...(savedUser || updates) } : u))
+      );
+
+      setUserActionNotice({
+        type: 'success',
+        message: `Akun "${editFormData.fullName}" berhasil disimpan permanen ke database dengan peran ${roleDisplayInfo[editFormData.role]?.label || editFormData.role} dan status ${editFormData.status}.`,
+      });
+      setEditingUser(null);
+      setTimeout(() => setUserActionNotice(null), 4000);
+    } catch (err) {
+      setUserActionNotice({
+        type: 'warning',
+        message: `Gagal menyimpan perubahan akun "${editFormData.fullName}": ${err.message}`,
+      });
+    } finally {
+      setIsSavingUser(false);
     }
-
-    setLocalUsers((prev) =>
-      prev.map((u) => (u.id === editingUser.id ? { ...u, ...updates } : u))
-    );
-
-    setUserActionNotice({
-      type: 'success',
-      message: `Akun "${editFormData.fullName}" berhasil diperbarui dengan peran ${roleDisplayInfo[editFormData.role]?.label || editFormData.role} dan status ${editFormData.status}.`,
-    });
-    setEditingUser(null);
-    setTimeout(() => setUserActionNotice(null), 4000);
   };
 
-  const handleToggleUserStatus = (user) => {
+  const handleToggleUserStatus = async (user) => {
     const isInactive = user.status === 'NONAKTIF' || user.status === 'INACTIVE';
     const nextStatus = isInactive ? 'AKTIF' : 'NONAKTIF';
 
@@ -257,22 +302,28 @@ export default function BranchManagerDashboard({
 
     const updates = { status: nextStatus };
 
-    if (onUpdateUserAccount) {
-      onUpdateUserAccount(user.id, updates);
-    } else {
-      const updatedList = updateStoredUserAccount(user.id, updates);
-      setLocalUsers(updatedList);
+    try {
+      let savedUser = null;
+      if (onUpdateUserAccount) {
+        const result = await onUpdateUserAccount(user.id, updates);
+        savedUser = result?.user || null;
+      }
+
+      setLocalUsers((prev) =>
+        prev.map((u) => (String(u.id) === String(user.id) ? { ...u, ...(savedUser || updates) } : u))
+      );
+
+      setUserActionNotice({
+        type: nextStatus === 'AKTIF' ? 'success' : 'warning',
+        message: `Status akun "${user.fullName}" berhasil disimpan sebagai ${nextStatus === 'AKTIF' ? 'AKTIF (Dapat Login & Bertransaksi)' : 'NONAKTIF (Akses Ditangguhkan)'}.`,
+      });
+      setTimeout(() => setUserActionNotice(null), 4000);
+    } catch (err) {
+      setUserActionNotice({
+        type: 'warning',
+        message: `Gagal mengubah status akun "${user.fullName}": ${err.message}`,
+      });
     }
-
-    setLocalUsers((prev) =>
-      prev.map((u) => (u.id === user.id ? { ...u, ...updates } : u))
-    );
-
-    setUserActionNotice({
-      type: nextStatus === 'AKTIF' ? 'success' : 'warning',
-      message: `Status akun "${user.fullName}" berhasil diubah menjadi ${nextStatus === 'AKTIF' ? 'AKTIF (Dapat Login & Bertransaksi)' : 'NONAKTIF (Akses Ditangguhkan)'}.`,
-    });
-    setTimeout(() => setUserActionNotice(null), 4000);
   };
 
   // Ambil Data Pelanggan Tersimpan (Tersinkronisasi Real-Time)
@@ -657,7 +708,7 @@ export default function BranchManagerDashboard({
           </div>
           <div>
             <span className="text-[9px] uppercase font-mono tracking-wider text-earth-500 font-bold block">Pimpinan Eksekutif:</span>
-            <p className="text-xs font-bold text-agro-950 font-serif">{formData.management.branchManagerName}</p>
+            <p className="text-xs font-bold text-agro-950 font-serif">{executiveLeaderName}</p>
             <p className="text-[10px] font-mono text-earth-600">NIP: {formData.management.branchManagerNip}</p>
           </div>
         </div>
@@ -1906,7 +1957,7 @@ export default function BranchManagerDashboard({
                   </div>
 
                   <p style={{ margin: '6px 0 0 0', fontSize: '12px', fontWeight: 'bold', textDecoration: 'underline' }}>
-                    {formData.management.branchManagerName}
+                    {executiveLeaderName}
                   </p>
                   <p style={{ margin: '2px 0 0 0', fontSize: '10px', color: '#64748b' }}>
                     NIP: {formData.management.branchManagerNip}
@@ -2547,10 +2598,11 @@ export default function BranchManagerDashboard({
               <button
                 type="submit"
                 form="edit-user-form"
-                className="px-5 py-2 text-xs font-bold rounded-lg bg-agro-700 hover:bg-agro-800 text-white shadow-card flex items-center gap-1.5 transition-all touch-press"
+                disabled={isSavingUser}
+                className="px-5 py-2 text-xs font-bold rounded-lg bg-agro-700 hover:bg-agro-800 text-white shadow-card flex items-center gap-1.5 transition-all touch-press disabled:opacity-60"
               >
                 <Save className="w-4 h-4" />
-                <span>Simpan Perubahan Akun</span>
+                <span>{isSavingUser ? 'Menyimpan...' : 'Simpan Perubahan Akun'}</span>
               </button>
             </div>
 

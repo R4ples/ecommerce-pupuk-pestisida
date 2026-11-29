@@ -1,7 +1,8 @@
 // Prisma Schema for AgroCommerce E-Commerce Pupuk & Pestisida
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 generator client {
@@ -28,6 +29,7 @@ model User {
   fullName     String   @map("full_name")
   email        String   @unique
   phoneNumber  String?  @map("phone_number")
+  groupName    String?  @map("group_name")
   passwordHash String   @map("password_hash")
   address      String?
   city         String?

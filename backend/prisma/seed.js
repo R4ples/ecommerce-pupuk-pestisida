@@ -1,7 +1,6 @@
-const { PrismaClient } = require('@prisma/client');
+require('dotenv').config();
+const prisma = require('../../lib/prisma');
 const bcrypt = require('bcryptjs');
-
-const prisma = new PrismaClient();
 
 async function main() {
   console.log('🌱 Seeding database...');
@@ -34,6 +33,7 @@ async function main() {
       password: 'rahasia123',
       roleId: roles['Pelanggan'].id,
       phoneNumber: '081298457812',
+      groupName: 'Poktan Tani Jaya',
       address: 'Kompleks Jambi Trade Centre, Jalan Lingkar Selatan Blok D No. 17 19, Kenali Asam Bawah, Kota Baru, Kota Jambi, Jambi',
       city: 'Jambi',
     },
@@ -43,6 +43,7 @@ async function main() {
       password: 'admin123',
       roleId: roles['Admin_Penjualan'].id,
       phoneNumber: '081399881122',
+      groupName: 'Kantor Pemasaran & Logistik Wilayah Jambi',
       address: 'Kompleks Jambi Trade Centre, Jalan Lingkar Selatan Blok D No. 17 19, Kenali Asam Bawah, Kota Baru, Kota Jambi, Jambi',
       city: 'Jambi',
     },
@@ -52,6 +53,7 @@ async function main() {
       password: 'gudang123',
       roleId: roles['Petugas_Gudang'].id,
       phoneNumber: '087812398451',
+      groupName: 'Divisi Pergudangan FEFO & Mutasi B3 Jambi',
       address: 'Kompleks Jambi Trade Centre, Jalan Lingkar Selatan Blok D No. 17 19, Kenali Asam Bawah, Kota Baru, Kota Jambi, Jambi',
       city: 'Jambi',
     },
@@ -61,6 +63,7 @@ async function main() {
       password: 'pimpinan123',
       roleId: roles['Kepala_Cabang'].id,
       phoneNumber: '081198765432',
+      groupName: 'Pimpinan Eksekutif Kantor Cabang Jambi',
       address: 'Kompleks Jambi Trade Centre, Jalan Lingkar Selatan Blok D No. 17 19, Kenali Asam Bawah, Kota Baru, Kota Jambi, Jambi',
       city: 'Jambi',
     },
@@ -71,13 +74,14 @@ async function main() {
     const passwordHash = await bcrypt.hash(u.password, salt);
     const user = await prisma.user.upsert({
       where: { email: u.email },
-      update: { passwordHash, fullName: u.fullName, address: u.address, city: u.city },
+      update: { groupName: u.groupName },
       create: {
         fullName: u.fullName,
         email: u.email,
         passwordHash,
         roleId: u.roleId,
         phoneNumber: u.phoneNumber,
+        groupName: u.groupName,
         address: u.address,
         city: u.city,
       },
@@ -209,99 +213,6 @@ async function main() {
   }
   console.log('✅ Products seeded.');
 
-  // 5. Batches
-  const batchesData = [
-    {
-      productId: products['PST-INS-002'].id,
-      batchNumber: 'BATCH-2024-PV882',
-      currentStock: 48,
-      allocatedStock: 8,
-      expirationDate: new Date('2026-12-15'),
-      receivedDate: new Date('2024-12-10'),
-      warehouseLocation: 'Gudang Utama - Rak B2 (B3 Pestisida Terisolasi)',
-    },
-    {
-      productId: products['PPK-NPK-001'].id,
-      batchNumber: 'BATCH-2025-NPK109',
-      currentStock: 120,
-      allocatedStock: 15,
-      expirationDate: new Date('2028-06-30'),
-      receivedDate: new Date('2025-06-01'),
-      warehouseLocation: 'Gudang Palet A - Blok 1 (Pupuk Karungan)',
-    },
-    {
-      productId: products['PST-FNG-004'].id,
-      batchNumber: 'BATCH-2024-AMS041',
-      currentStock: 19,
-      allocatedStock: 0,
-      expirationDate: new Date('2026-11-20'),
-      receivedDate: new Date('2024-11-15'),
-      warehouseLocation: 'Gudang Utama - Rak B4',
-    },
-    {
-      productId: products['PST-HRB-005'].id,
-      batchNumber: 'BATCH-2025-GRX912',
-      currentStock: 65,
-      allocatedStock: 5,
-      expirationDate: new Date('2027-08-25'),
-      receivedDate: new Date('2025-08-10'),
-      warehouseLocation: 'Gudang Utama - Rak B1',
-    },
-  ];
-
-  for (const b of batchesData) {
-    await prisma.inventoryBatch.upsert({
-      where: {
-        uq_product_batch: {
-          productId: b.productId,
-          batchNumber: b.batchNumber,
-        },
-      },
-      update: {},
-      create: b,
-    });
-  }
-  console.log('✅ Batches seeded.');
-
-  // 6. Initial Order
-  const order1 = await prisma.order.upsert({
-    where: { orderNumber: 'ORD-20261102-88192' },
-    update: {
-      shippingAddress: 'Kompleks Jambi Trade Centre, Jalan Lingkar Selatan Blok D No. 17 19, Kenali Asam Bawah, Kota Baru, Kota Jambi, Jambi',
-    },
-    create: {
-      orderNumber: 'ORD-20261102-88192',
-      userId: users['petani.subur@gmail.com'].id,
-      customerName: 'H. Sudirman (Poktan Tani Jaya)',
-      recipientName: 'H. Sudirman (Poktan Tani Jaya)',
-      customerPhone: '081298457812',
-      recipientPhone: '081298457812',
-      shippingAddress: 'Kompleks Jambi Trade Centre, Jalan Lingkar Selatan Blok D No. 17 19, Kenali Asam Bawah, Kota Baru, Kota Jambi, Jambi',
-      shippingCourier: 'Mobil Operasional Kantor Cabang',
-      shippingNotes: 'Kebutuhan pemupukan musim tanam I - Poktan Tani Jaya',
-      trackingNumber: 'SJ-OPR-20261102-88192',
-      status: 'DIKIRIM',
-      paymentStatus: 'PAID',
-      paymentMethod: 'BRI_VA',
-      totalAmount: 545000,
-      shippingCost: 25000,
-      grandTotal: 570000,
-    },
-  });
-
-  await prisma.invoice.upsert({
-    where: { orderId: order1.id },
-    update: {},
-    create: {
-      invoiceNumber: 'INV-20261102-0045',
-      orderId: order1.id,
-      dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      amountPaid: 570000,
-      status: 'PAID',
-    },
-  });
-
-  console.log('✅ Orders and Invoices seeded.');
   console.log('🎉 Database seeding complete!');
 }
 

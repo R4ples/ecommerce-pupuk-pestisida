@@ -186,6 +186,39 @@ const createProduct = async (req, res, next) => {
       );
     }
 
+    const prodType = (type || 'PUPUK').toUpperCase();
+
+    // Resolusi Kategori: jika categoryId ada, gunakan. Jika string category diberikan, upsert otomatis
+    let finalCategoryId = Number(categoryId) || null;
+    if (!finalCategoryId && category) {
+      const categoryName = String(category).trim();
+      const cat = await prisma.category.upsert({
+        where: { name: categoryName },
+        update: {},
+        create: {
+          name: categoryName,
+          type: prodType,
+          description: `Kategori ${categoryName}`,
+        },
+      });
+      finalCategoryId = cat.id;
+    }
+
+    // Fallback kategori jika masih kosong
+    if (!finalCategoryId) {
+      const defaultCatName = prodType === 'PUPUK' ? 'Pupuk Majemuk Anorganik' : 'Insektisida Kontak & Lambung';
+      const defaultCat = await prisma.category.upsert({
+        where: { name: defaultCatName },
+        update: {},
+        create: {
+          name: defaultCatName,
+          type: prodType,
+          description: `Kategori Bawaan ${defaultCatName}`,
+        },
+      });
+      finalCategoryId = defaultCat.id;
+    }
+
     // Periksa apakah SKU sudah digunakan
     const existingSku = await prisma.product.findUnique({
       where: { sku: String(sku).trim() },
@@ -198,6 +231,7 @@ const createProduct = async (req, res, next) => {
           where: { id: existingSku.id },
           data: {
             isActive: true,
+            categoryId: finalCategoryId,
             name: String(name).trim(),
             brand: (brand || 'PT Cahya Agro Niaga Tumbuh Indah Kurnia').trim(),
             type: prodType,
@@ -228,39 +262,6 @@ const createProduct = async (req, res, next) => {
         409,
         `SKU "${sku}" sudah terdaftar pada produk "${existingSku.name}". Harap gunakan SKU lain.`
       );
-    }
-
-    // Resolusi Kategori: jika categoryId ada, gunakan. Jika string category diberikan, upsert otomatis
-    let finalCategoryId = Number(categoryId) || null;
-    const prodType = (type || 'PUPUK').toUpperCase();
-
-    if (!finalCategoryId && category) {
-      const categoryName = String(category).trim();
-      const cat = await prisma.category.upsert({
-        where: { name: categoryName },
-        update: {},
-        create: {
-          name: categoryName,
-          type: prodType,
-          description: `Kategori ${categoryName}`,
-        },
-      });
-      finalCategoryId = cat.id;
-    }
-
-    // Fallback kategori jika masih kosong
-    if (!finalCategoryId) {
-      const defaultCatName = prodType === 'PUPUK' ? 'Pupuk Majemuk Anorganik' : 'Insektisida Kontak & Lambung';
-      const defaultCat = await prisma.category.upsert({
-        where: { name: defaultCatName },
-        update: {},
-        create: {
-          name: defaultCatName,
-          type: prodType,
-          description: `Kategori Bawaan ${defaultCatName}`,
-        },
-      });
-      finalCategoryId = defaultCat.id;
     }
 
     const defaultImage = prodType === 'PUPUK'
@@ -395,8 +396,8 @@ const updateProduct = async (req, res, next) => {
     if (finalCategoryId) updateData.categoryId = finalCategoryId;
     if (description !== undefined) updateData.description = description;
     if (registrationNumber) updateData.registrationNumber = String(registrationNumber).trim();
-    if (activeIngredient !== undefined) updateData.activeIngredient = activeIngredient;
-    if (dosageInstruction !== undefined) updateData.dosageInstruction = dosageInstruction;
+    if (activeIngredient !== undefined && activeIngredient !== null) updateData.activeIngredient = String(activeIngredient).trim() || '-';
+    if (dosageInstruction !== undefined && dosageInstruction !== null) updateData.dosageInstruction = String(dosageInstruction).trim() || '-';
     if (targetPestsOrCrops !== undefined) updateData.targetPestsOrCrops = targetPestsOrCrops;
     if (safetyClassification !== undefined) updateData.safetyClassification = safetyClassification;
     if (unit) updateData.unit = unit;

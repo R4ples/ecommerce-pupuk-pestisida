@@ -17,7 +17,7 @@ const { sendSuccess, sendError } = require('../utils/response.util');
 // 1. Registrasi Akun (Pelanggan)
 const register = async (req, res, next) => {
   try {
-    const { fullName, email, password, phoneNumber, address, city, province, postalCode } = req.body;
+    const { fullName, email, password, phoneNumber, groupName, address, city, province, postalCode } = req.body;
 
     if (!fullName || !email || !password) {
       return sendError(res, 400, 'Nama lengkap, email, dan kata sandi wajib diisi.');
@@ -61,6 +61,7 @@ const register = async (req, res, next) => {
         fullName,
         email: email.toLowerCase(),
         phoneNumber: phoneNumber || null,
+        groupName: groupName ? String(groupName).trim() : 'Mitra Mandiri',
         passwordHash,
         address: address || null,
         city: city || null,
@@ -138,6 +139,7 @@ const login = async (req, res, next) => {
         fullName: user.fullName,
         email: user.email,
         phoneNumber: user.phoneNumber,
+        groupName: user.groupName,
         address: user.address,
         city: user.city,
         province: user.province,
@@ -313,6 +315,130 @@ const updateProfile = async (req, res, next) => {
   }
 };
 
+// Helper format user untuk API Manajemen Pengguna
+const formatUserResponse = (u) => ({
+  id: u.id,
+  fullName: u.fullName,
+  email: u.email,
+  role: u.role?.name || 'Pelanggan',
+  status: u.isActive ? 'AKTIF' : 'NONAKTIF',
+  isActive: u.isActive,
+  phoneNumber: u.phoneNumber || '',
+  groupName: u.groupName || (u.role?.name === 'Pelanggan' ? 'Mitra Mandiri' : ''),
+  address: u.address || '',
+  city: u.city || '',
+  province: u.province || '',
+  postalCode: u.postalCode || '',
+  createdAt: u.createdAt
+    ? new Date(u.createdAt).toLocaleString('id-ID', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '',
+});
+
+// 6. Daftar Seluruh Pengguna (Kepala Cabang & Admin Penjualan)
+const getAllUsers = async (req, res, next) => {
+  try {
+    const users = await prisma.user.findMany({
+      include: { role: true },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    res.set({
+      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+      'Pragma': 'no-cache',
+      'Expires': '0',
+    });
+
+    return sendSuccess(
+      res,
+      200,
+      'Daftar pengguna berhasil dimuat dari database.',
+      users.map(formatUserResponse)
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+// 7. Edit Kredensial, Identitas & Hak Akses Pengguna (Kepala Cabang)
+const updateUserByBranchManager = async (req, res, next) => {
+  try {
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return sendError(res, 400, 'ID pengguna tidak valid.');
+    }
+
+    const existingUser = await prisma.user.findUnique({
+      where: { id: userId },
+      include: { role: true },
+    });
+
+    if (!existingUser) {
+      return sendError(res, 404, 'Pengguna tidak ditemukan dalam database.');
+    }
+
+    const { fullName, role, status, isActive, phoneNumber, groupName, city, address, password } = req.body;
+    const updateData = {};
+
+    if (fullName !== undefined) {
+      if (!String(fullName).trim()) {
+        return sendError(res, 400, 'Nama lengkap pengguna tidak boleh kosong.');
+      }
+      updateData.fullName = String(fullName).trim();
+    }
+
+    if (role !== undefined) {
+      const targetRole = await prisma.role.findUnique({
+        where: { name: String(role).trim() },
+      });
+      if (!targetRole) {
+        return sendError(res, 400, `Peran/Role "${role}" tidak ditemukan.`);
+      }
+      updateData.roleId = targetRole.id;
+    }
+
+    if (typeof isActive === 'boolean') {
+      updateData.isActive = isActive;
+    } else if (status !== undefined) {
+      const normalized = String(status).toUpperCase().trim();
+      updateData.isActive = !(normalized === 'NONAKTIF' || normalized === 'INACTIVE');
+    }
+
+    if (phoneNumber !== undefined) updateData.phoneNumber = phoneNumber ? String(phoneNumber).trim() : null;
+    if (groupName !== undefined) updateData.groupName = groupName ? String(groupName).trim() : null;
+    if (city !== undefined) updateData.city = city ? String(city).trim() : null;
+    if (address !== undefined) updateData.address = address ? String(address).trim() : null;
+
+    if (password && String(password).trim().length > 0) {
+      if (String(password).trim().length < 6) {
+        return sendError(res, 400, 'Kata sandi baru minimal 6 karakter.');
+      }
+      const salt = await bcrypt.genSalt(10);
+      updateData.passwordHash = await bcrypt.hash(String(password).trim(), salt);
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: updateData,
+      include: { role: true },
+    });
+
+    return sendSuccess(
+      res,
+      200,
+      'Data akun, identitas, dan hak akses pengguna berhasil disimpan ke database.',
+      formatUserResponse(updatedUser)
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   register,
   login,
@@ -320,4 +446,6 @@ module.exports = {
   resetPassword,
   getProfile,
   updateProfile,
+  getAllUsers,
+  updateUserByBranchManager,
 };

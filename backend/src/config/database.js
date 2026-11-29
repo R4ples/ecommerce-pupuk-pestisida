@@ -1,17 +1,17 @@
-require('dotenv').config();
-const { PrismaClient } = require('@prisma/client');
+const path = require('path');
+const fs = require('fs');
+const dotenv = require('dotenv');
 
-let prisma;
-
-if (process.env.NODE_ENV === 'production') {
-  prisma = new PrismaClient();
+const backendEnvPath = path.resolve(__dirname, '../../.env');
+const rootEnvPath = path.resolve(__dirname, '../../../.env');
+if (fs.existsSync(backendEnvPath)) {
+  dotenv.config({ path: backendEnvPath });
+} else if (fs.existsSync(rootEnvPath)) {
+  dotenv.config({ path: rootEnvPath });
 } else {
-  if (!global.prisma) {
-    global.prisma = new PrismaClient({
-      log: ['query', 'info', 'warn', 'error'],
-    });
-  }
-  prisma = global.prisma;
+  dotenv.config();
 }
+
+const prisma = require('../../../lib/prisma');
 
 module.exports = prisma;

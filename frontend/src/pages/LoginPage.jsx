@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Lock, Mail, ArrowRight, ShieldCheck, KeyRound, CheckCircle2, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import CompanyLogo from '../components/CompanyLogo';
-import { authenticateUser } from '../utils/storage';
+import { loginWithApi } from '../services/authService';
 
 export default function LoginPage({ 
   onLoginSuccess, 
@@ -24,7 +24,7 @@ export default function LoginPage({
     }
   }, [registeredEmail]);
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
 
@@ -34,18 +34,14 @@ export default function LoginPage({
     }
 
     setLoading(true);
-
-    setTimeout(() => {
+    try {
+      const authData = await loginWithApi(email, password);
+      onLoginSuccess(authData);
+    } catch (err) {
+      setErrorMsg(err.message || 'Gagal terhubung ke server autentikasi.');
+    } finally {
       setLoading(false);
-      const authResult = authenticateUser(email, password);
-
-      if (!authResult.success) {
-        setErrorMsg(authResult.message);
-        return;
-      }
-
-      onLoginSuccess(authResult.authData);
-    }, 450);
+    }
   };
 
   const handleForgotPasswordSubmit = (e) => {

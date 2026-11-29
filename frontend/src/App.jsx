@@ -20,11 +20,8 @@ import {
   getStoredBatches, 
   saveNewBatch, 
   getStoredProducts, 
-  saveNewProduct, 
-  updateStoredProduct, 
-  deleteStoredProduct, 
   getStoredCategories, 
-  saveNewCategory, 
+  saveNewCategory,  
   getStoredUser, 
   setStoredUser, 
   clearStoredUser, 
@@ -46,6 +43,11 @@ import {
   createCategoryInDb,
   broadcastProductChange
 } from './services/productService';
+import {
+  fetchUsersFromDb,
+  updateUserInDb,
+  broadcastUserChange
+} from './services/authService';
 import { AlertCircle, CheckCircle2, ShieldAlert } from 'lucide-react';
 
 export default function App() {
@@ -68,6 +70,7 @@ export default function App() {
   const [orders, setOrders] = useState(() => getStoredOrders());
   const [batches, setBatches] = useState(() => getStoredBatches());
   const [products, setProducts] = useState(() => getStoredProducts());
+  const [productsSyncError, setProductsSyncError] = useState(null);
   const [categories, setCategories] = useState(() => getStoredCategories());
   const [companySettings, setCompanySettings] = useState(() => getStoredCompanySettings());
   const [usersList, setUsersList] = useState(() => getStoredUsers());
@@ -79,16 +82,18 @@ export default function App() {
       const dbProducts = await fetchProductsFromDb();
       if (Array.isArray(dbProducts)) {
         setProducts(dbProducts);
+        setProductsSyncError(null);
         localStorage.setItem('cahya_agro_products_v2', JSON.stringify(dbProducts));
         return dbProducts;
       }
     } catch (err) {
-      console.warn('[App] Gagal memuat produk dari database:', err.message);
+      console.error('[App] Gagal memuat produk dari database:', err.message);
+      setProductsSyncError(err.message || 'Gagal terhubung ke database produk.');
     }
     return null;
   };
 
-  // Sinkronisasi data produk & kategori dari database saat aplikasi dimuat & antar-tab
+  // Sinkronisasi data produk & kategori dari database saat aplikasi dimuat & antar-tab/antar-browser
   useEffect(() => {
     let isMounted = true;
     const syncDbData = async () => {
@@ -101,7 +106,12 @@ export default function App() {
         if (isMounted) {
           if (dbProducts.status === 'fulfilled' && Array.isArray(dbProducts.value)) {
             setProducts(dbProducts.value);
+            setProductsSyncError(null);
             localStorage.setItem('cahya_agro_products_v2', JSON.stringify(dbProducts.value));
+          } else if (dbProducts.status === 'rejected') {
+            setProductsSyncError(
+              dbProducts.reason?.message || 'Gagal memuat katalog produk dari database server.'
+            );
           }
           if (dbCategories.status === 'fulfilled' && Array.isArray(dbCategories.value)) {
             setCategories(dbCategories.value);
@@ -109,11 +119,20 @@ export default function App() {
           }
         }
       } catch (err) {
-        console.warn('Gagal sinkronisasi data awal dari database:', err);
+        if (isMounted) {
+          setProductsSyncError(err.message || 'Gagal sinkronisasi data dari database.');
+        }
       }
     };
 
     syncDbData();
+
+    // Polling berkala setiap 15 detik saat tab aktif agar perubahan dari browser/perangkat lain ikut tersinkron
+    const pollInterval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncDbData();
+      }
+    }, 15000);
 
     // 1. Cross-tab real-time sync via BroadcastChannel
     let channel;
@@ -150,6 +169,7 @@ export default function App() {
 
     return () => {
       isMounted = false;
+      clearInterval(pollInterval);
       if (channel) channel.close();
       window.removeEventListener('storage', handleStorageSync);
       window.removeEventListener('focus', handleVisibilitySync);
@@ -157,13 +177,83 @@ export default function App() {
     };
   }, []);
 
-  // Sinkronisasi data real-time saat berpindah ke dashboard operasional Admin & Kepala Cabang
+  // Fungsi muat ulang pengguna langsung dari Database (Single Source of Truth)
+  const loadUsersFromDb = async (userOverride = null) => {
+    const activeUser = userOverride || currentUser || getStoredUser();
+    const token = activeUser?.token || localStorage.getItem('cahya_agro_token');
+    if (!token || !['Kepala_Cabang', 'Admin_Penjualan'].includes(activeUser?.role)) {
+      return null;
+    }
+
+    try {
+      const dbUsers = await fetchUsersFromDb(token);
+      setUsersList(dbUsers);
+      localStorage.setItem('cahya_agro_users_v2', JSON.stringify(dbUsers));
+      return dbUsers;
+    } catch (err) {
+      console.error('[App] Gagal memuat daftar pengguna dari database:', err.message);
+      return null;
+    }
+  };
+
+  // Sinkronisasi data real-time saat berpindah halaman produk/dashboard
   useEffect(() => {
+    if (
+      activePage === 'catalog' ||
+      activePage === 'sales-dashboard' ||
+      activePage === 'branch-dashboard' ||
+      activePage === 'warehouse-dashboard'
+    ) {
+      loadProductsFromDb();
+    }
     if (activePage === 'sales-dashboard' || activePage === 'branch-dashboard') {
-      setUsersList(getStoredUsers());
+      loadUsersFromDb();
       setCustomers(getStoredCustomers());
     }
   }, [activePage]);
+
+  // Sinkronisasi daftar pengguna antar-tab & polling berkala saat Kepala Cabang membuka dashboard
+  useEffect(() => {
+    if (!currentUser || !['Kepala_Cabang', 'Admin_Penjualan'].includes(currentUser.role)) {
+      return undefined;
+    }
+
+    loadUsersFromDb(currentUser);
+
+    const userPoll = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadUsersFromDb(currentUser);
+      }
+    }, 15000);
+
+    let uChannel;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        uChannel = new BroadcastChannel('cahya_agro_user_sync');
+        uChannel.onmessage = (event) => {
+          if (event.data?.type === 'USER_MUTATION') {
+            loadUsersFromDb(currentUser);
+          }
+        };
+      } catch {
+        // Abaikan jika BroadcastChannel tidak didukung
+      }
+    }
+
+    const handleUserStorageSync = (e) => {
+      if (e.key === 'cahya_agro_user_ping') {
+        loadUsersFromDb(currentUser);
+      }
+    };
+
+    window.addEventListener('storage', handleUserStorageSync);
+
+    return () => {
+      clearInterval(userPoll);
+      if (uChannel) uChannel.close();
+      window.removeEventListener('storage', handleUserStorageSync);
+    };
+  }, [currentUser?.id, currentUser?.role]);
 
   // Modals & Drawers
   const [cart, setCart] = useState([]);
@@ -191,7 +281,9 @@ export default function App() {
     setCurrentUserState(user);
 
     // Refresh state users & customers saat login berhasil
-    setUsersList(getStoredUsers());
+    if (['Kepala_Cabang', 'Admin_Penjualan'].includes(user.role)) {
+      loadUsersFromDb(user);
+    }
     setCustomers(getStoredCustomers());
 
     showNotice(
@@ -212,11 +304,10 @@ export default function App() {
   };
 
   const handleRegisterSuccess = (newUserData, shouldNavigate = true) => {
-    // Sinkronisasi database seketika ke state aplikasi saat registrasi berhasil
-    const freshUsers = getStoredUsers();
-    const freshCustomers = getStoredCustomers();
-    setUsersList(freshUsers);
-    setCustomers(freshCustomers);
+    // Beritahu tab lain (misal Kepala Cabang) agar memuat ulang daftar pengguna dari database
+    broadcastUserChange('REGISTER', newUserData);
+    loadUsersFromDb();
+    setCustomers(getStoredCustomers());
 
     if (newUserData?.email) {
       setPrefilledEmail(newUserData.email);
@@ -229,6 +320,7 @@ export default function App() {
 
   const handleLogout = () => {
     clearStoredUser();
+    localStorage.removeItem('cahya_agro_token');
     setCurrentUserState(null);
     setCart([]);
     showNotice(`Anda telah keluar dari akun. Menampilkan profil perusahaan ${companySettings?.name || 'PT Cahya Agro Niaga Tumbuh Indah Kurnia'}.`, 'info');
@@ -245,16 +337,26 @@ export default function App() {
     setIsCheckoutOpen(false);
     setCart([]);
 
+    const enrichedOrder = {
+      ...orderData,
+      userId: orderData.userId ?? currentUser?.id ?? null,
+      customerEmail:
+        orderData.customerEmail ||
+        (currentUser?.email ? currentUser.email.toLowerCase().trim() : null),
+      customerName: orderData.customerName || currentUser?.fullName || orderData.recipientName,
+      customerPhone: orderData.customerPhone || currentUser?.phoneNumber || orderData.recipientPhone,
+    };
+
     // Simpan ke storage terpusat
-    const updated = saveNewOrder(orderData);
+    const updated = saveNewOrder(enrichedOrder);
     setOrders(updated);
 
     showNotice(
-      `Pesanan ${orderData.orderNumber} berhasil dibuat! Data otomatis masuk ke Gudang, Admin, dan Kepala Cabang.`,
+      `Pesanan ${enrichedOrder.orderNumber} berhasil dibuat! Data otomatis masuk ke Gudang, Admin, dan Kepala Cabang.`,
       'success'
     );
 
-    setActiveOrderForPayment(orderData);
+    setActiveOrderForPayment(enrichedOrder);
     setIsPaymentOpen(true);
   };
 
@@ -343,7 +445,10 @@ export default function App() {
   const handleSaveProduct = async (newProduct) => {
     try {
       const user = currentUser || getStoredUser();
-      const token = user?.token || localStorage.getItem('cahya_agro_token') || 'jwt-cahya-agro-admin';
+      const token = user?.token || localStorage.getItem('cahya_agro_token');
+      if (!token) {
+        throw new Error('Sesi login tidak ditemukan. Silakan login ulang sebagai Admin Penjualan.');
+      }
 
       // 1. Simpan langsung ke database via Backend API (Prisma)
       const response = await createProductInDb(newProduct, token);
@@ -367,7 +472,10 @@ export default function App() {
   const handleUpdateProduct = async (productId, updates) => {
     try {
       const user = currentUser || getStoredUser();
-      const token = user?.token || localStorage.getItem('cahya_agro_token') || 'jwt-cahya-agro-admin';
+      const token = user?.token || localStorage.getItem('cahya_agro_token');
+      if (!token) {
+        throw new Error('Sesi login tidak ditemukan. Silakan login ulang sebagai Admin Penjualan.');
+      }
 
       // 1. Kirim update ke database via Prisma
       await updateProductInDb(productId, updates, token);
@@ -391,7 +499,10 @@ export default function App() {
   const handleDeleteProduct = async (productId) => {
     try {
       const user = currentUser || getStoredUser();
-      const token = user?.token || localStorage.getItem('cahya_agro_token') || 'jwt-cahya-agro-admin';
+      const token = user?.token || localStorage.getItem('cahya_agro_token');
+      if (!token) {
+        throw new Error('Sesi login tidak ditemukan. Silakan login ulang sebagai Admin Penjualan.');
+      }
 
       // 1. Hapus dari database via Prisma
       await deleteProductFromDb(productId, token);
@@ -415,17 +526,22 @@ export default function App() {
   const handleSaveCategory = async (catData) => {
     try {
       const user = currentUser || getStoredUser();
-      const token = user?.token || 'jwt-cahya-agro-admin';
+      const token = user?.token || localStorage.getItem('cahya_agro_token');
+      if (!token) {
+        throw new Error('Sesi login tidak ditemukan. Silakan login ulang sebagai Admin Penjualan.');
+      }
 
       await createCategoryInDb(catData, token);
-      const updated = saveNewCategory(catData);
-      setCategories(updated);
+      const dbCategories = await fetchCategoriesFromDb();
+      if (Array.isArray(dbCategories)) {
+        setCategories(dbCategories);
+        localStorage.setItem('cahya_agro_categories_v2', JSON.stringify(dbCategories));
+      }
       showNotice(`Kategori "${catData.name}" berhasil disimpan ke database.`, 'success');
     } catch (err) {
-      console.warn('Gagal simpan kategori ke database:', err.message);
-      const updated = saveNewCategory(catData);
-      setCategories(updated);
-      showNotice(`Kategori "${catData.name}" berhasil ditambahkan secara lokal.`, 'info');
+      console.error('Gagal simpan kategori ke database:', err.message);
+      showNotice(`Gagal simpan kategori ke database: ${err.message}`, 'error');
+      throw err;
     }
   };
 
@@ -481,20 +597,38 @@ export default function App() {
     showNotice('Profil Anda telah berhasil diperbarui.', 'success');
   };
 
-  const handleUpdateUserAccount = (userId, updates) => {
-    const updatedUsers = updateStoredUserAccount(userId, updates);
-    setUsersList(updatedUsers);
-    setCustomers(getStoredCustomers());
-
-    // Jika yang diubah adalah akun yang sedang aktif login
-    if (currentUser && (currentUser.id === userId || String(currentUser.id) === String(userId))) {
-      const refreshed = updatedUsers.find((u) => u.id === userId || String(u.id) === String(userId));
-      if (refreshed) {
-        setCurrentUserState(refreshed);
-        setStoredUser(refreshed);
+  const handleUpdateUserAccount = async (userId, updates) => {
+    try {
+      const activeUser = currentUser || getStoredUser();
+      const token = activeUser?.token || localStorage.getItem('cahya_agro_token');
+      if (!token) {
+        throw new Error('Sesi login tidak ditemukan. Silakan login ulang sebagai Kepala Cabang.');
       }
+
+      const updatedUserFromDb = await updateUserInDb(userId, updates, token);
+      const freshUsers = await loadUsersFromDb(activeUser);
+
+      // Sinkronisasi ke tab lain di browser yang sama
+      broadcastUserChange('UPDATE', updatedUserFromDb);
+
+      // Jika yang diubah adalah akun yang sedang aktif login
+      if (currentUser && String(currentUser.id) === String(userId) && updatedUserFromDb) {
+        const mergedCurrent = {
+          ...currentUser,
+          ...updatedUserFromDb,
+          token,
+        };
+        setCurrentUserState(mergedCurrent);
+        setStoredUser(mergedCurrent);
+      }
+
+      showNotice('Perubahan data akun & hak akses berhasil disimpan permanen ke database.', 'success');
+      return { success: true, user: updatedUserFromDb, users: freshUsers };
+    } catch (err) {
+      console.error('Gagal menyimpan perubahan akun ke database:', err.message);
+      showNotice(`Gagal menyimpan perubahan akun: ${err.message}`, 'error');
+      throw err;
     }
-    showNotice('Data akun pengguna berhasil diperbarui.', 'success');
   };
 
   const handleSaveCustomer = (newCust) => {
@@ -528,6 +662,8 @@ export default function App() {
             className={`p-3.5 sm:p-4 rounded-xl shadow-float flex items-start gap-3 border pointer-events-auto ${
               notification.type === 'success'
                 ? 'bg-agro-950 text-white border-agro-800'
+                : notification.type === 'error'
+                ? 'bg-pesticide-900 text-white border-pesticide-700'
                 : notification.type === 'warning'
                 ? 'bg-harvest-950 text-harvest-100 border-harvest-800'
                 : 'bg-stone-900 text-stone-100 border-stone-800'
@@ -558,6 +694,27 @@ export default function App() {
         companySettings={companySettings}
       />
 
+      {/* Banner Peringatan Sinkronisasi Database Produk */}
+      {productsSyncError && (
+        <div className="bg-pesticide-50 border-b border-pesticide-200 px-4 py-2.5 text-xs text-pesticide-900">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-pesticide-700 shrink-0" />
+              <span>
+                <strong>Sinkronisasi Database Gagal:</strong> {productsSyncError}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={loadProductsFromDb}
+              className="px-3 py-1 rounded-md bg-pesticide-700 hover:bg-pesticide-800 text-white font-semibold transition-colors"
+            >
+              Coba Muat Ulang
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Content Area Sesuai Halaman & Role */}
       <main className="flex-1">
         
@@ -584,10 +741,26 @@ export default function App() {
           />
         )}
 
-        {/* 3. RIWAYAT PESANAN (KHUSUS PELANGGAN LOGIN) */}
+        {/* 3. RIWAYAT PESANAN (KHUSUS PELANGGAN LOGIN - HANYA PESANAN MILIK AKUN AKTIF) */}
         {currentUser?.role === 'Pelanggan' && activePage === 'orders' && (
           <CustomerOrderHistory
-            orders={orders}
+            orders={orders.filter((order) => {
+              const userEmail = currentUser?.email?.toLowerCase().trim();
+              const orderEmail = order?.customerEmail?.toLowerCase().trim();
+              if (orderEmail && userEmail) {
+                return orderEmail === userEmail;
+              }
+              if (order?.userId != null && currentUser?.id != null) {
+                return String(order.userId) === String(currentUser.id);
+              }
+              // Fallback untuk data lama yang belum memiliki customerEmail/userId
+              const userFullName = currentUser?.fullName?.toLowerCase().trim();
+              const orderCustName = order?.customerName?.toLowerCase().trim();
+              if (userEmail === 'petani.subur@gmail.com' && orderCustName?.includes('sudirman')) {
+                return true;
+              }
+              return Boolean(userFullName && orderCustName && orderCustName === userFullName);
+            })}
             onPayOrder={(order) => {
               setActiveOrderForPayment(order);
               setIsPaymentOpen(true);
@@ -614,6 +787,7 @@ export default function App() {
             onUpdateOrder={handleUpdateOrder}
             batches={batches}
             onSaveBatch={handleSaveBatch}
+            products={products}
           />
         )}
 

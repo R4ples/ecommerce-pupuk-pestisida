@@ -12,6 +12,6 @@ if (fs.existsSync(backendEnvPath)) {
   dotenv.config();
 }
 
-const prisma = require('../../../lib/prisma');
+const prisma = require('../../../lib/prisma.js');
 
 module.exports = prisma;

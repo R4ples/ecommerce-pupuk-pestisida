@@ -8,17 +8,18 @@
     "frontend"
   ],
   "scripts": {
-    "postinstall": "prisma generate",
+    "postinstall": "prisma generate --schema=backend/prisma/schema.prisma",
     "dev": "node -e \"const { spawn } = require('child_process'); const b = spawn('npm', ['--prefix', 'backend', 'run', 'dev'], { stdio: 'inherit', shell: true }); const f = spawn('npm', ['--prefix', 'frontend', 'run', 'dev'], { stdio: 'inherit', shell: true }); process.on('SIGINT', () => { b.kill(); f.kill(); process.exit(); });\"",
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npm --prefix frontend run dev",
     "install:all": "npm --prefix backend install && npm --prefix frontend install",
-    "prisma:generate": "prisma generate",
-    "prisma:push": "prisma db push",
-    "prisma:migrate": "prisma migrate dev",
+    "prisma:generate": "prisma generate --schema=backend/prisma/schema.prisma",
+    "prisma:push": "prisma db push --schema=backend/prisma/schema.prisma",
+    "prisma:migrate": "prisma migrate dev --schema=backend/prisma/schema.prisma",
     "seed": "npm --prefix backend run seed",
     "start:backend": "npm --prefix backend start",
-    "build": "prisma generate && npm --prefix frontend run build",
+    "build": "prisma generate --schema=backend/prisma/schema.prisma && npm --prefix frontend run build",
+    "vercel-build": "prisma generate --schema=backend/prisma/schema.prisma && npm --prefix frontend run build",
     "build:frontend": "npm --prefix frontend run build"
   },
   "keywords": [

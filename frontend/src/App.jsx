@@ -104,6 +104,7 @@ export default function App() {
           batchNumber: b.batchNumber,
           currentStock: Number(b.currentStock || 0),
           allocatedStock: Number(b.allocatedStock || 0),
+          unit: prod.unit || (prod.type === 'PUPUK' ? 'Sak' : 'Botol'),
           expirationDate: b.expirationDate ? String(b.expirationDate).slice(0, 10) : '',
           receivedDate: b.receivedDate ? String(b.receivedDate).slice(0, 10) : '',
           location: b.warehouseLocation || 'Gudang Utama',

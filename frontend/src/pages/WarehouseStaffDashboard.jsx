@@ -40,8 +40,9 @@ export default function WarehouseStaffDashboard({
       productName: firstProd ? formatProductOptionLabel(firstProd) : '',
       productType: firstProd?.type || 'PUPUK',
       sku: firstProd?.sku || '',
+      unit: firstProd?.unit || (firstProd?.type === 'PESTISIDA' ? 'Botol' : 'Sak'),
       batchNumber: '',
-      currentStock: 50,
+      currentStock: firstProd?.stock !== undefined ? Number(firstProd.stock) : 50,
       expirationDate: '',
       location: firstProd?.type === 'PESTISIDA' ? 'Gudang Utama - Rak B2' : 'Gudang Palet A - Blok 2',
     };
@@ -50,28 +51,22 @@ export default function WarehouseStaffDashboard({
   // Form input batch baru
   const [newBatchData, setNewBatchData] = useState(() => buildInitialBatchData(products));
 
-  // Sinkronisasi otomatis pilihan produk saat daftar produk dari database (Admin Penjualan) berubah
+  // Sinkronisasi otomatis pilihan produk & jumlah stok fisik saat daftar produk dari Admin Penjualan berubah
   useEffect(() => {
     if (!Array.isArray(products) || products.length === 0) return;
     setNewBatchData((prev) => {
       const matched = products.find(
         (p) => String(p.id) === String(prev.productId) || (prev.sku && p.sku === prev.sku)
       );
-      if (matched) {
-        return {
-          ...prev,
-          productId: matched.id,
-          productName: formatProductOptionLabel(matched),
-          productType: matched.type || 'PUPUK',
-          sku: matched.sku || '',
-        };
-      }
+      const target = matched || products[0];
       return {
         ...prev,
-        productId: products[0].id,
-        productName: formatProductOptionLabel(products[0]),
-        productType: products[0].type || 'PUPUK',
-        sku: products[0].sku || '',
+        productId: target.id,
+        productName: formatProductOptionLabel(target),
+        productType: target.type || 'PUPUK',
+        sku: target.sku || '',
+        unit: target.unit || (target.type === 'PESTISIDA' ? 'Botol' : 'Sak'),
+        currentStock: target.stock !== undefined ? Number(target.stock) : prev.currentStock,
       };
     });
   }, [products]);
@@ -331,6 +326,10 @@ export default function WarehouseStaffDashboard({
               <tbody className="divide-y divide-[#f0ede6] text-earth-800">
                 {filteredBatches.map((batch) => {
                   const alertInfo = getExpiryAlert(batch.expirationDate);
+                  const matchedProd = products.find(
+                    (p) => String(p.id) === String(batch.productId) || (batch.sku && p.sku === batch.sku)
+                  );
+                  const displayUnit = batch.unit || matchedProd?.unit || 'Unit';
                   return (
                     <tr key={batch.id} className="hover:bg-[#faf8f5] transition-colors">
                       <td className="py-3.5 px-4">
@@ -343,10 +342,10 @@ export default function WarehouseStaffDashboard({
                       </td>
 
                       <td className="py-3.5 px-4">
-                        <span className="font-bold font-mono text-agro-950">{batch.currentStock} Unit</span>
+                        <span className="font-bold font-mono text-agro-950">{batch.currentStock} {displayUnit}</span>
                         {batch.allocatedStock > 0 && (
                           <span className="text-[10px] text-harvest-800 block font-mono">
-                            (Dipesan: {batch.allocatedStock} unit)
+                            (Dipesan: {batch.allocatedStock} {displayUnit})
                           </span>
                         )}
                       </td>
@@ -517,6 +516,8 @@ export default function WarehouseStaffDashboard({
                         productName: formatProductOptionLabel(selected),
                         productType: selected.type || 'PUPUK',
                         sku: selected.sku,
+                        unit: selected.unit || (selected.type === 'PESTISIDA' ? 'Botol' : 'Sak'),
+                        currentStock: selected.stock !== undefined ? Number(selected.stock) : newBatchData.currentStock,
                       });
                     }
                   }}
@@ -549,7 +550,9 @@ export default function WarehouseStaffDashboard({
                 </div>
 
                 <div>
-                  <label className="block font-mono font-bold text-earth-700 mb-1">Jumlah Fisik Diterima *</label>
+                  <label className="block font-mono font-bold text-earth-700 mb-1">
+                    Jumlah Stok Fisik ({newBatchData.unit || 'Unit'}) *
+                  </label>
                   <input
                     type="number"
                     required

@@ -406,10 +406,60 @@ const updateProduct = async (req, res, next) => {
     if (stock !== undefined) updateData.stock = Number(stock);
     if (imageUrl !== undefined) updateData.imageUrl = imageUrl;
 
-    const updated = await prisma.product.update({
-      where: { id: existing.id },
-      data: updateData,
-      include: { category: true },
+    const updated = await prisma.$transaction(async (tx) => {
+      const prod = await tx.product.update({
+        where: { id: existing.id },
+        data: updateData,
+        include: { category: true },
+      });
+
+      // Sinkronkan stok batch gudang apabila Admin memperbarui stok master produk
+      if (stock !== undefined) {
+        const targetStock = Math.max(0, Number(stock));
+        const batches = await tx.inventoryBatch.findMany({
+          where: { productId: existing.id },
+          orderBy: { expirationDate: 'asc' },
+        });
+
+        if (batches.length === 1) {
+          await tx.inventoryBatch.update({
+            where: { id: batches[0].id },
+            data: {
+              currentStock: targetStock,
+              status: targetStock <= 0 ? 'DEPLETED' : 'AVAILABLE',
+            },
+          });
+        } else if (batches.length > 1) {
+          const currentTotal = batches.reduce((s, b) => s + Number(b.currentStock || 0), 0);
+          let delta = targetStock - currentTotal;
+          if (delta > 0) {
+            await tx.inventoryBatch.update({
+              where: { id: batches[batches.length - 1].id },
+              data: {
+                currentStock: Number(batches[batches.length - 1].currentStock || 0) + delta,
+                status: 'AVAILABLE',
+              },
+            });
+          } else if (delta < 0) {
+            let toReduce = Math.abs(delta);
+            for (const b of batches) {
+              if (toReduce <= 0) break;
+              const take = Math.min(Number(b.currentStock || 0), toReduce);
+              const nextVal = Number(b.currentStock || 0) - take;
+              await tx.inventoryBatch.update({
+                where: { id: b.id },
+                data: {
+                  currentStock: nextVal,
+                  status: nextVal <= 0 ? 'DEPLETED' : 'AVAILABLE',
+                },
+              });
+              toReduce -= take;
+            }
+          }
+        }
+      }
+
+      return prod;
     });
 
     return sendSuccess(res, 200, 'Data produk berhasil diperbarui di database.', {

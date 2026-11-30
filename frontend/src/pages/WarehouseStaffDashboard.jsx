@@ -124,16 +124,54 @@ export default function WarehouseStaffDashboard({
     ['DIBAYAR', 'DIPROSES_GUDANG', 'SIAP_DIKIRIM'].includes(o.status)
   );
 
+  // State lokal persisten untuk status centang item penyiapan barang agar langsung tampil saat diklik
+  const PICKED_STORAGE_KEY = 'cahya_agro_picked_items_v1';
+  const [pickedItemsMap, setPickedItemsMap] = useState(() => {
+    try {
+      const raw = localStorage.getItem(PICKED_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const getPickKey = (order, item, idx) =>
+    `${order.id || order.orderNumber}::${item?.id ?? idx}`;
+
+  const isItemPicked = (order, item, idx) => {
+    if (['SIAP_DIKIRIM', 'DIKIRIM', 'SELESAI'].includes(order.status)) {
+      return true;
+    }
+    const key = getPickKey(order, item, idx);
+    if (Object.prototype.hasOwnProperty.call(pickedItemsMap, key)) {
+      return Boolean(pickedItemsMap[key]);
+    }
+    return Boolean(item?.picked);
+  };
+
   // Handler: Toggle Picking Item & Update Status Pesanan secara Real-Time
   const handleTogglePickItem = (order, itemIndex) => {
-    const updatedItems = order.items.map((it, idx) => {
-      if (idx === itemIndex) {
-        return { ...it, picked: !it.picked };
-      }
-      return it;
-    });
+    const targetItem = order.items?.[itemIndex];
+    const targetKey = getPickKey(order, targetItem, itemIndex);
+    const nextPickedValue = !isItemPicked(order, targetItem, itemIndex);
 
-    const allPicked = updatedItems.every((it) => it.picked);
+    const nextMap = {
+      ...pickedItemsMap,
+      [targetKey]: nextPickedValue,
+    };
+    setPickedItemsMap(nextMap);
+    try {
+      localStorage.setItem(PICKED_STORAGE_KEY, JSON.stringify(nextMap));
+    } catch {
+      // Abaikan jika storage penuh
+    }
+
+    const updatedItems = (order.items || []).map((it, idx) => ({
+      ...it,
+      picked: idx === itemIndex ? nextPickedValue : isItemPicked(order, it, idx),
+    }));
+
+    const allPicked = updatedItems.length > 0 && updatedItems.every((it) => it.picked);
     const newStatus = allPicked ? 'SIAP_DIKIRIM' : 'DIPROSES_GUDANG';
 
     onUpdateOrder(order.id || order.orderNumber, {
@@ -389,12 +427,14 @@ export default function WarehouseStaffDashboard({
                       Checklist Barang Fisik (Palet Gudang):
                     </span>
                     <div className="space-y-1.5">
-                      {ord.items?.map((it, idx) => (
+                      {ord.items?.map((it, idx) => {
+                        const checked = isItemPicked(ord, it, idx);
+                        return (
                         <div
                           key={idx}
                           onClick={() => handleTogglePickItem(ord, idx)}
                           className={`p-2.5 rounded-lg border text-xs flex items-center justify-between cursor-pointer transition-colors ${
-                            it.picked
+                            checked
                               ? 'bg-agro-50/70 border-agro-300 text-agro-950'
                               : 'bg-[#faf8f5] border-[#ded7c8] text-earth-800 hover:bg-earth-100/60'
                           }`}
@@ -402,12 +442,12 @@ export default function WarehouseStaffDashboard({
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             <input
                               type="checkbox"
-                              checked={!!it.picked}
+                              checked={checked}
                               onChange={() => {}} // handled by parent div
-                              className="rounded text-agro-700 focus:ring-agro-600"
+                              className="w-4 h-4 rounded accent-agro-700 text-agro-700 focus:ring-agro-600 cursor-pointer shrink-0"
                             />
                             <div className="min-w-0 flex-1">
-                              <p className={`font-serif font-bold text-xs truncate ${it.picked ? 'line-through text-earth-500' : 'text-agro-950'}`}>
+                              <p className={`font-serif font-bold text-xs truncate ${checked ? 'line-through text-earth-500' : 'text-agro-950'}`}>
                                 {it.name}
                               </p>
                               <p className="text-[10px] text-earth-500 font-mono">
@@ -415,13 +455,14 @@ export default function WarehouseStaffDashboard({
                               </p>
                             </div>
                           </div>
-                          <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
-                            it.picked ? 'bg-agro-200 text-agro-900' : 'bg-earth-200 text-earth-800'
+                          <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                            checked ? 'bg-agro-200 text-agro-900' : 'bg-earth-200 text-earth-800'
                           }`}>
-                            {it.picked ? '✓ Siap Muat' : 'Ambil di Rak'}
+                            {checked ? '✓ Siap Muat' : 'Ambil di Rak'}
                           </span>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
 

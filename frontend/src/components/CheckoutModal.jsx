@@ -16,7 +16,7 @@ export default function CheckoutModal({
     currentUser?.address || 'Kompleks Jambi Trade Centre, Jalan Lingkar Selatan Blok D No. 17 19, Kenali Asam Bawah, Kota Baru, Kota Jambi, Jambi'
   );
   const shippingCourier = 'Mobil Operasional Kantor (Diantar Langsung dari Gudang)';
-  const [paymentMethod, setPaymentMethod] = useState('BRI_VA');
+  const [paymentMethod, setPaymentMethod] = useState('BCA_VA');
   const [shippingNotes, setShippingNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -24,8 +24,9 @@ export default function CheckoutModal({
   const shippingCost = 25000;
   const grandTotal = subtotal + shippingCost;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!recipientName || !recipientPhone || !shippingAddress) {
       alert('Mohon lengkapi nama penerima, nomor telepon, dan alamat pengiriman lahan.');
       return;
@@ -70,10 +71,11 @@ export default function CheckoutModal({
       },
     };
 
-    setTimeout(() => {
+    try {
+      await onSubmitOrder(orderData);
+    } finally {
       setIsSubmitting(false);
-      onSubmitOrder(orderData);
-    }, 600);
+    }
   };
 
   return (
@@ -225,12 +227,9 @@ export default function CheckoutModal({
               <CreditCard className="w-4 h-4 text-agro-700 shrink-0" />
               <span>Kanal Pembayaran Resmi</span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {[
-                { id: 'BRI_VA', name: 'BRI Virtual Account', code: 'BRI-VA' },
-                { id: 'MANDIRI_VA', name: 'Mandiri Livin', code: 'MANDIRI' },
-                { id: 'BCA_VA', name: 'BCA Virtual Account', code: 'BCA-VA' },
-                { id: 'QRIS', name: 'QRIS Mitra Tani', code: 'QRIS' },
+                { id: 'BCA_VA', name: 'Bank BCA (Rek. 8575468043)', code: 'BCA' },
               ].map((m) => (
                 <button
                   key={m.id}

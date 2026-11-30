@@ -38,10 +38,10 @@ router.get(
   orderController.getOrderById
 );
 
-// 4. Mengubah Status Pesanan & Nomor Resi Pengiriman (Admin_Penjualan & Petugas_Gudang)
+// 4. Mengubah Status Pesanan & Nomor Resi Pengiriman (Admin_Penjualan, Petugas_Gudang, atau Pelanggan saat konfirmasi SELESAI)
 router.patch(
   '/:id/status',
-  authorizeRoles('Admin_Penjualan', 'Petugas_Gudang'),
+  authorizeRoles('Admin_Penjualan', 'Petugas_Gudang', 'Pelanggan'),
   orderController.updateOrderStatus
 );
 

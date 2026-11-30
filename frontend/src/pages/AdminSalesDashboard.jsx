@@ -310,6 +310,10 @@ export default function AdminSalesDashboard({
 
     // Point 2: Verifikasi Pembayaran jika masih MENUNGGU_PEMBAYARAN
     if (targetStatus === 'DIBAYAR') {
+      if (ord.paymentStatus !== 'PAID') {
+        alert('Verifikasi gagal: Pelanggan belum mengklik konfirmasi pembayaran!');
+        return;
+      }
       updates.paymentStatus = 'PAID';
       updates.statusHistoryEntry = {
         status: 'DIBAYAR',
@@ -355,7 +359,7 @@ export default function AdminSalesDashboard({
     onUpdateOrder(ord.id || ord.orderNumber, updates);
   };
 
-  const handleUpdateShippingSubmit = (e) => {
+  const handleUpdateShippingSubmit = async (e) => {
     e.preventDefault();
     if (!selectedOrderForShipment) return;
 
@@ -385,11 +389,12 @@ export default function AdminSalesDashboard({
       notes: `Pembaruan data logistik: Status pesanan diubah ke "${inputNewStatus}", Surat Jalan: ${updates.trackingNumber}`,
     };
 
-    onUpdateOrder(selectedOrderForShipment.id || selectedOrderForShipment.orderNumber, updates);
-
-    setSelectedOrderForShipment(null);
-    setInputTrackingNumber('');
-    alert('Nomor surat jalan mobil kantor dan status pesanan berhasil diperbarui!');
+    const ok = await onUpdateOrder(selectedOrderForShipment.id || selectedOrderForShipment.orderNumber, updates);
+    if (ok !== false) {
+      setSelectedOrderForShipment(null);
+      setInputTrackingNumber('');
+      alert('Nomor surat jalan mobil kantor dan status pesanan berhasil diperbarui!');
+    }
   };
 
   // ==========================================
@@ -854,17 +859,20 @@ export default function AdminSalesDashboard({
                             </button>
                           )}
 
-                          {/* Point 3 -> 4: Barang sedang diproses gudang atau sudah siap kirim */}
-                          {(ord.status === 'SIAP_DIKIRIM' || ord.status === 'DIPROSES_GUDANG') && (
+                          {/* Point 3: Menunggu Petugas Gudang menyelesaikan picking */}
+                          {ord.status === 'DIPROSES_GUDANG' && (
+                            <span className="w-full px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 font-semibold text-[11px] text-center">
+                              Menunggu Picking Gudang
+                            </span>
+                          )}
+
+                          {/* Point 4: Barang sudah SIAP_DIKIRIM dari gudang -> Berangkatkan Mobil */}
+                          {ord.status === 'SIAP_DIKIRIM' && (
                             <button
                               type="button"
                               onClick={() => handleQuickAdvanceOrder(ord, 'DIKIRIM')}
-                              className={`w-full px-2.5 py-1.5 rounded-xl font-bold text-[11px] shadow-sm flex items-center justify-center gap-1 active:scale-95 transition-all ${
-                                ord.status === 'SIAP_DIKIRIM'
-                                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white ring-2 ring-indigo-400'
-                                  : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200'
-                              }`}
-                              title={ord.status === 'SIAP_DIKIRIM' ? 'Picking gudang selesai, siap berangkat' : 'Kirim dengan armada kantor'}
+                              className="w-full px-2.5 py-1.5 rounded-xl font-bold text-[11px] shadow-sm flex items-center justify-center gap-1 active:scale-95 transition-all bg-indigo-600 hover:bg-indigo-700 text-white ring-2 ring-indigo-400"
+                              title="Picking gudang selesai, siap berangkat"
                             >
                               <Truck className="w-3.5 h-3.5" />
                               <span>Berangkatkan Mobil</span>

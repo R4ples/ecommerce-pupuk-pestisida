@@ -335,25 +335,54 @@ export default function BranchManagerDashboard({
   // KALKULASI DINAMIS & INTERAKTIF DASHBOARD
   // ==============================================================
   
-  // Filter pesanan berdasarkan timeframe
+  // Helper parse tanggal pesanan (dari ISO createdAt atau format ID DD/MM/YYYY)
+  const parseOrderDateObj = (ord) => {
+    if (ord?.createdAt) {
+      const d = new Date(ord.createdAt);
+      if (!isNaN(d.getTime())) return d;
+    }
+    if (ord?.orderDate) {
+      const str = String(ord.orderDate).trim();
+      const match = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (match) {
+        const [, dd, mm, yyyy] = match;
+        return new Date(Number(yyyy), Number(mm) - 1, Number(dd));
+      }
+      const fallback = new Date(str);
+      if (!isNaN(fallback.getTime())) return fallback;
+    }
+    return null;
+  };
+
+  // Filter pesanan berdasarkan rentang periode audit aktual
   const filteredOrdersByTimeframe = useMemo(() => {
     if (timeframe === 'ALL') return orders;
-    if (timeframe === 'TODAY') {
-      return orders.slice(0, 2);
-    }
-    if (timeframe === 'LAST_7_DAYS') {
-      return orders.slice(0, 5);
-    }
-    if (timeframe === 'THIS_MONTH') {
-      return orders;
-    }
-    return orders;
+
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const sevenDaysAgo = new Date(startOfToday);
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const quarterStartMonth = Math.floor(now.getMonth() / 3) * 3;
+    const startOfQuarter = new Date(now.getFullYear(), quarterStartMonth, 1);
+
+    return orders.filter((ord) => {
+      const d = parseOrderDateObj(ord);
+      if (!d) return timeframe === 'ALL';
+      if (timeframe === 'TODAY') return d >= startOfToday;
+      if (timeframe === 'LAST_7_DAYS') return d >= sevenDaysAgo;
+      if (timeframe === 'THIS_MONTH') return d >= startOfMonth;
+      if (timeframe === 'THIS_QUARTER') return d >= startOfQuarter;
+      return true;
+    });
   }, [orders, timeframe]);
 
-  // Kalkulasi Finansial
+  // Kalkulasi Finansial (Pesanan DIBATALKAN tidak dihitung ke omset, rasio distribusi, maupun produk terlaris)
   const paidOrders = useMemo(() => {
     return filteredOrdersByTimeframe.filter(
-      (o) => o.paymentStatus === 'PAID' || o.invoice?.status === 'PAID' || o.status === 'SELESAI'
+      (o) =>
+        o.status !== 'DIBATALKAN' &&
+        (o.paymentStatus === 'PAID' || o.invoice?.status === 'PAID' || o.status === 'SELESAI')
     );
   }, [filteredOrdersByTimeframe]);
 
@@ -365,14 +394,14 @@ export default function BranchManagerDashboard({
   const targetRevenue = Number(formData.management.monthlyTargetRevenue || 350000000);
   const targetPercentage = Math.min(100, Math.round((totalRevenue / targetRevenue) * 100));
 
-  // Hitung volume produk (Pupuk vs Pestisida)
+  // Hitung volume produk (Pupuk vs Pestisida) langsung dari penjualan terbayar pada periode terpilih
   const { totalPupukKg, totalPestisidaUnits, pupukRevenue, pestisidaRevenue } = useMemo(() => {
     let pupukKg = 0;
     let pestUnits = 0;
     let pupukRev = 0;
     let pestRev = 0;
 
-    filteredOrdersByTimeframe.forEach((ord) => {
+    paidOrders.forEach((ord) => {
       ord.items?.forEach((item) => {
         const qty = Number(item.qty || item.quantity || 1);
         const price = Number(item.price || 0);
@@ -393,27 +422,59 @@ export default function BranchManagerDashboard({
     });
 
     return {
-      totalPupukKg: pupukKg > 0 ? pupukKg : 42500,
-      totalPestisidaUnits: pestUnits > 0 ? pestUnits : 3850,
-      pupukRevenue: pupukRev > 0 ? pupukRev : Math.round(totalRevenue * 0.72),
-      pestisidaRevenue: pestRev > 0 ? pestRev : Math.round(totalRevenue * 0.28),
+      totalPupukKg: pupukKg,
+      totalPestisidaUnits: pestUnits,
+      pupukRevenue: pupukRev,
+      pestisidaRevenue: pestRev,
     };
-  }, [filteredOrdersByTimeframe, totalRevenue]);
+  }, [paidOrders]);
 
   // Persentase kontribusi pupuk vs pestisida
   const totalCategoryRev = pupukRevenue + pestisidaRevenue || 1;
   const pupukSharePercent = Math.round((pupukRevenue / totalCategoryRev) * 100);
-  const pestisidaSharePercent = 100 - pupukSharePercent;
+  const pestisidaSharePercent = pupukRevenue + pestisidaRevenue > 0 ? 100 - pupukSharePercent : 0;
 
-  // Produk Terlaris
+  // Produk Terlaris dihitung dinamis dari penjualan terbayar pada rentang periode audit
   const topSellingProducts = useMemo(() => {
-    return [
-      { name: 'Pupuk NPK Phonska Plus 15-15-15 + Zinc (50 Kg)', type: 'PUPUK', sold: '540 Sak', revenue: 194400000, percentage: 68 },
-      { name: 'Insektisida Prevathon 50 SC (250 ml)', type: 'PESTISIDA', sold: '210 Botol', revenue: 38850000, percentage: 14 },
-      { name: 'Pupuk Tunggal Urea Prill Bersubsidi (50 Kg)', type: 'PUPUK', sold: '115 Sak', revenue: 35650000, percentage: 12 },
-      { name: 'Fungisida Amistartop 325 SC (100 ml)', type: 'PESTISIDA', sold: '116 Botol', revenue: 15660000, percentage: 6 },
-    ];
-  }, []);
+    const productStats = new Map();
+    let grandProductRev = 0;
+
+    paidOrders.forEach((ord) => {
+      ord.items?.forEach((item) => {
+        const key = item.name || `Produk-${item.id}`;
+        const qty = Number(item.qty || item.quantity || 1);
+        const rev = qty * Number(item.price || 0);
+        grandProductRev += rev;
+
+        const isPupuk = item.type === 'PUPUK' ||
+          item.name?.toLowerCase().includes('pupuk') ||
+          item.name?.toLowerCase().includes('npk') ||
+          item.name?.toLowerCase().includes('urea');
+
+        const existing = productStats.get(key) || {
+          name: item.packagingSize ? `${key} (${item.packagingSize})` : key,
+          type: isPupuk ? 'PUPUK' : 'PESTISIDA',
+          unit: item.unit || (isPupuk ? 'Sak' : 'Botol'),
+          qty: 0,
+          revenue: 0,
+        };
+        existing.qty += qty;
+        existing.revenue += rev;
+        productStats.set(key, existing);
+      });
+    });
+
+    return Array.from(productStats.values())
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 4)
+      .map((p) => ({
+        name: p.name,
+        type: p.type,
+        sold: `${p.qty} ${p.unit}`,
+        revenue: p.revenue,
+        percentage: grandProductRev > 0 ? Math.round((p.revenue / grandProductRev) * 100) : 0,
+      }));
+  }, [paidOrders]);
 
   // Filter Baris Audit Transaksi
   const filteredAuditOrders = useMemo(() => {

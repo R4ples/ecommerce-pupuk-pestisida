@@ -147,3 +147,30 @@ export const updateUserInDb = async (userId, updates, token) => {
 
   return result.data;
 };
+
+export const updateProfileInDb = async (profileData, token) => {
+  const finalToken = token || localStorage.getItem('cahya_agro_token');
+  if (!finalToken) {
+    throw new Error('Token autentikasi tidak ditemukan. Silakan login ulang.');
+  }
+
+  const response = await safeAuthFetch('/auth/profile', {
+    method: 'PUT',
+    headers: {
+      'Authorization': `Bearer ${finalToken}`,
+    },
+    body: JSON.stringify({
+      fullName: profileData.fullName,
+      phoneNumber: profileData.phoneNumber,
+      address: profileData.address,
+      city: profileData.city,
+    }),
+  });
+
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.success) {
+    throw new Error(result?.message || `Gagal memperbarui profil (HTTP ${response.status}).`);
+  }
+
+  return result.data;
+};

@@ -74,9 +74,17 @@ export default function CustomerOrderHistory({
     return matchesFilter && matchesSearch;
   });
 
-  const getStatusBadge = (status) => {
+  const getStatusBadge = (status, paymentStatus) => {
     switch (status) {
       case 'MENUNGGU_PEMBAYARAN':
+        if (paymentStatus === 'PAID') {
+          return (
+            <span className="px-2.5 py-1 rounded text-xs font-mono font-bold bg-blue-50 text-blue-900 border border-blue-200 flex items-center gap-1.5 shrink-0">
+              <Clock className="w-3.5 h-3.5 shrink-0 text-blue-700" />
+              <span>Menunggu Verifikasi Admin</span>
+            </span>
+          );
+        }
         return (
           <span className="px-2.5 py-1 rounded text-xs font-mono font-bold bg-harvest-100 text-harvest-900 border border-harvest-300 flex items-center gap-1.5 shrink-0">
             <Clock className="w-3.5 h-3.5 shrink-0 text-harvest-700" />
@@ -256,7 +264,7 @@ export default function CustomerOrderHistory({
                     Penerima Lahan: <strong className="text-agro-950">{order.recipientName}</strong> ({order.recipientPhone})
                   </p>
                 </div>
-                <div>{getStatusBadge(order.status)}</div>
+                <div>{getStatusBadge(order.status, order.paymentStatus)}</div>
               </div>
 
               {/* Progress Stepper */}
@@ -398,8 +406,8 @@ export default function CustomerOrderHistory({
                   </button>
                 )}
 
-                {/* Bayar Sekarang */}
-                {order.status === 'MENUNGGU_PEMBAYARAN' && (
+                {/* Bayar Sekarang (hanya jika belum konfirmasi bayar) */}
+                {order.status === 'MENUNGGU_PEMBAYARAN' && order.paymentStatus !== 'PAID' && (
                   <button
                     type="button"
                     onClick={() => onPayOrder(order)}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Navbar from './components/Navbar';
 import CompanyProfileHome from './pages/CompanyProfileHome';
 import CustomerProductCatalog from './pages/CustomerProductCatalog';
@@ -15,8 +15,6 @@ import PaymentModal from './components/PaymentModal';
 import FormalInvoiceModal from './components/FormalInvoiceModal';
 import { 
   getStoredOrders, 
-  saveNewOrder, 
-  updateStoredOrder, 
   getStoredBatches, 
   saveNewBatch, 
   getStoredProducts, 
@@ -27,13 +25,19 @@ import {
   clearStoredUser, 
   getStoredCompanySettings, 
   saveCompanySettings, 
-  getStoredUsers, 
-  updateStoredUserAccount,
   getStoredCustomers,
   saveNewCustomer,
   updateStoredCustomer,
   deleteStoredCustomer
 } from './utils/storage';
+import {
+  fetchOrdersFromDb,
+  createOrderInDb,
+  payOrderInDb,
+  updateOrderStatusInDb,
+  cancelOrderInDb,
+  broadcastOrderChange
+} from './services/orderService';
 import { 
   fetchProductsFromDb, 
   createProductInDb, 
@@ -41,11 +45,13 @@ import {
   deleteProductFromDb, 
   fetchCategoriesFromDb, 
   createCategoryInDb,
+  addInventoryBatchInDb,
   broadcastProductChange
 } from './services/productService';
 import {
   fetchUsersFromDb,
   updateUserInDb,
+  updateProfileInDb,
   broadcastUserChange
 } from './services/authService';
 import { AlertCircle, CheckCircle2, ShieldAlert } from 'lucide-react';
@@ -73,8 +79,40 @@ export default function App() {
   const [productsSyncError, setProductsSyncError] = useState(null);
   const [categories, setCategories] = useState(() => getStoredCategories());
   const [companySettings, setCompanySettings] = useState(() => getStoredCompanySettings());
-  const [usersList, setUsersList] = useState(() => getStoredUsers());
+  const [usersList, setUsersList] = useState(() => {
+    try {
+      const raw = localStorage.getItem('cahya_agro_users_v2');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
   const [customers, setCustomers] = useState(() => getStoredCustomers());
+
+  // Helper ekstrak daftar batch gudang FEFO langsung dari produk di Database
+  const extractBatchesFromProducts = (dbProducts) => {
+    if (!Array.isArray(dbProducts)) return [];
+    const list = [];
+    dbProducts.forEach((prod) => {
+      (prod.inventoryBatches || []).forEach((b) => {
+        list.push({
+          id: b.id,
+          productId: prod.id,
+          productName: prod.packagingSize ? `${prod.name} (${prod.packagingSize})` : prod.name,
+          productType: prod.type || 'PUPUK',
+          sku: prod.sku || '',
+          batchNumber: b.batchNumber,
+          currentStock: Number(b.currentStock || 0),
+          allocatedStock: Number(b.allocatedStock || 0),
+          expirationDate: b.expirationDate ? String(b.expirationDate).slice(0, 10) : '',
+          receivedDate: b.receivedDate ? String(b.receivedDate).slice(0, 10) : '',
+          location: b.warehouseLocation || 'Gudang Utama',
+          status: b.status || 'AVAILABLE',
+        });
+      });
+    });
+    return list;
+  };
 
   // Fungsi muat ulang produk langsung dari Database (Single Source of Truth)
   const loadProductsFromDb = async () => {
@@ -84,6 +122,9 @@ export default function App() {
         setProducts(dbProducts);
         setProductsSyncError(null);
         localStorage.setItem('cahya_agro_products_v2', JSON.stringify(dbProducts));
+        const dbBatches = extractBatchesFromProducts(dbProducts);
+        setBatches(dbBatches);
+        localStorage.setItem('cahya_agro_batches_v2', JSON.stringify(dbBatches));
         return dbProducts;
       }
     } catch (err) {
@@ -108,6 +149,9 @@ export default function App() {
             setProducts(dbProducts.value);
             setProductsSyncError(null);
             localStorage.setItem('cahya_agro_products_v2', JSON.stringify(dbProducts.value));
+            const dbBatches = extractBatchesFromProducts(dbProducts.value);
+            setBatches(dbBatches);
+            localStorage.setItem('cahya_agro_batches_v2', JSON.stringify(dbBatches));
           } else if (dbProducts.status === 'rejected') {
             setProductsSyncError(
               dbProducts.reason?.message || 'Gagal memuat katalog produk dari database server.'
@@ -189,9 +233,48 @@ export default function App() {
       const dbUsers = await fetchUsersFromDb(token);
       setUsersList(dbUsers);
       localStorage.setItem('cahya_agro_users_v2', JSON.stringify(dbUsers));
+
+      // Sinkronkan juga daftar pelanggan (Pelanggan / Mitra Tani) dari PostgreSQL ke Admin Penjualan & Kepala Cabang
+      const dbCustomers = dbUsers
+        .filter((u) => u.role === 'Pelanggan')
+        .map((u) => ({
+          id: u.id,
+          fullName: u.fullName,
+          groupName: u.groupName || 'Mitra Mandiri',
+          email: u.email,
+          phone: u.phoneNumber || '-',
+          city: u.city || '-',
+          status: u.status === 'NONAKTIF' ? 'NONAKTIF' : 'VERIFIED',
+          totalPurchases: 0,
+          landArea: '-',
+          primaryCommodity: 'Tanaman Pangan & Hortikultura',
+          joinDate: u.createdAt || '-',
+        }));
+      setCustomers(dbCustomers);
+      localStorage.setItem('cahya_agro_customers_v2', JSON.stringify(dbCustomers));
+
       return dbUsers;
     } catch (err) {
       console.error('[App] Gagal memuat daftar pengguna dari database:', err.message);
+      return null;
+    }
+  };
+
+  // Fungsi muat ulang pesanan langsung dari Database (Single Source of Truth untuk semua role)
+  const loadOrdersFromDb = async (userOverride = null) => {
+    const activeUser = userOverride || currentUser || getStoredUser();
+    const token = activeUser?.token || localStorage.getItem('cahya_agro_token');
+    if (!token || !activeUser) {
+      return null;
+    }
+
+    try {
+      const dbOrders = await fetchOrdersFromDb(token);
+      setOrders(dbOrders);
+      localStorage.setItem('cahya_agro_orders_v2', JSON.stringify(dbOrders));
+      return dbOrders;
+    } catch (err) {
+      console.error('[App] Gagal memuat pesanan dari database:', err.message);
       return null;
     }
   };
@@ -206,11 +289,62 @@ export default function App() {
     ) {
       loadProductsFromDb();
     }
+    if (
+      activePage === 'orders' ||
+      activePage === 'sales-dashboard' ||
+      activePage === 'warehouse-dashboard' ||
+      activePage === 'branch-dashboard'
+    ) {
+      loadOrdersFromDb();
+    }
     if (activePage === 'sales-dashboard' || activePage === 'branch-dashboard') {
       loadUsersFromDb();
       setCustomers(getStoredCustomers());
     }
   }, [activePage]);
+
+  // Sinkronisasi pesanan antar-tab & antar-browser (polling 15 detik + BroadcastChannel)
+  useEffect(() => {
+    if (!currentUser) {
+      return undefined;
+    }
+
+    loadOrdersFromDb(currentUser);
+
+    const orderPoll = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadOrdersFromDb(currentUser);
+      }
+    }, 15000);
+
+    let oChannel;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        oChannel = new BroadcastChannel('cahya_agro_order_sync');
+        oChannel.onmessage = (event) => {
+          if (event.data?.type === 'ORDER_MUTATION') {
+            loadOrdersFromDb(currentUser);
+          }
+        };
+      } catch {
+        // Abaikan jika BroadcastChannel tidak didukung
+      }
+    }
+
+    const handleOrderStorageSync = (e) => {
+      if (e.key === 'cahya_agro_order_ping') {
+        loadOrdersFromDb(currentUser);
+      }
+    };
+
+    window.addEventListener('storage', handleOrderStorageSync);
+
+    return () => {
+      clearInterval(orderPoll);
+      if (oChannel) oChannel.close();
+      window.removeEventListener('storage', handleOrderStorageSync);
+    };
+  }, [currentUser?.id, currentUser?.role]);
 
   // Sinkronisasi daftar pengguna antar-tab & polling berkala saat Kepala Cabang membuka dashboard
   useEffect(() => {
@@ -280,7 +414,8 @@ export default function App() {
     setStoredUser(user);
     setCurrentUserState(user);
 
-    // Refresh state users & customers saat login berhasil
+    // Refresh state orders, users & customers saat login berhasil
+    loadOrdersFromDb(user);
     if (['Kepala_Cabang', 'Admin_Penjualan'].includes(user.role)) {
       loadUsersFromDb(user);
     }
@@ -322,6 +457,7 @@ export default function App() {
     clearStoredUser();
     localStorage.removeItem('cahya_agro_token');
     setCurrentUserState(null);
+    setOrders([]);
     setCart([]);
     showNotice(`Anda telah keluar dari akun. Menampilkan profil perusahaan ${companySettings?.name || 'PT Cahya Agro Niaga Tumbuh Indah Kurnia'}.`, 'info');
     setActivePage('home');
@@ -332,113 +468,150 @@ export default function App() {
     setActivePage('login');
   };
 
-  // 3. Centralized Order Handlers (SINKRONISASI REAL-TIME KE SELURUH ROLE)
-  const handleSubmitOrder = (orderData) => {
-    setIsCheckoutOpen(false);
-    setCart([]);
+  // 3. Centralized Order Handlers (SINKRONISASI REAL-TIME VIA POSTGRESQL SUPABASE)
+  const isSubmittingOrderRef = useRef(false);
+  const handleSubmitOrder = async (orderData) => {
+    if (isSubmittingOrderRef.current) return;
+    isSubmittingOrderRef.current = true;
+    try {
+      const activeUser = currentUser || getStoredUser();
+      const token = activeUser?.token || localStorage.getItem('cahya_agro_token');
+      if (!token) {
+        throw new Error('Sesi login tidak ditemukan. Silakan login ulang.');
+      }
 
-    const enrichedOrder = {
-      ...orderData,
-      userId: orderData.userId ?? currentUser?.id ?? null,
-      customerEmail:
-        orderData.customerEmail ||
-        (currentUser?.email ? currentUser.email.toLowerCase().trim() : null),
-      customerName: orderData.customerName || currentUser?.fullName || orderData.recipientName,
-      customerPhone: orderData.customerPhone || currentUser?.phoneNumber || orderData.recipientPhone,
-    };
+      const createdOrder = await createOrderInDb(orderData, token);
+      await loadOrdersFromDb(activeUser);
+      broadcastOrderChange('CREATE', createdOrder);
 
-    // Simpan ke storage terpusat
-    const updated = saveNewOrder(enrichedOrder);
-    setOrders(updated);
+      setIsCheckoutOpen(false);
+      setCart([]);
 
-    showNotice(
-      `Pesanan ${enrichedOrder.orderNumber} berhasil dibuat! Data otomatis masuk ke Gudang, Admin, dan Kepala Cabang.`,
-      'success'
-    );
+      showNotice(
+        `Pesanan ${createdOrder.orderNumber} berhasil dibuat! Silakan selesaikan pembayaran agar langsung masuk ke Admin Penjualan.`,
+        'success'
+      );
 
-    setActiveOrderForPayment(enrichedOrder);
-    setIsPaymentOpen(true);
+      setActiveOrderForPayment(createdOrder);
+      setIsPaymentOpen(true);
+    } catch (err) {
+      console.error('Gagal membuat pesanan ke database:', err.message);
+      showNotice(`Gagal membuat pesanan: ${err.message}`, 'error');
+    } finally {
+      isSubmittingOrderRef.current = false;
+    }
   };
 
-  const handlePaymentSuccess = (orderIdentifier) => {
-    const updated = updateStoredOrder(orderIdentifier, {
-      status: 'DIBAYAR',
-      paymentStatus: 'PAID',
-      invoice: {
-        status: 'PAID',
-        dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000).toLocaleDateString('id-ID'),
-      },
-    });
+  const handlePaymentSuccess = async (orderIdentifier) => {
+    try {
+      const activeUser = currentUser || getStoredUser();
+      const token = activeUser?.token || localStorage.getItem('cahya_agro_token');
+      if (!token) {
+        throw new Error('Sesi login tidak ditemukan. Silakan login ulang.');
+      }
 
-    setOrders(updated);
-    setIsPaymentOpen(false);
-    setActiveOrderForPayment(null);
+      const targetOrderId = activeOrderForPayment?.id || orderIdentifier;
+      await payOrderInDb(targetOrderId, activeOrderForPayment?.paymentMethod || 'BCA_VA', token);
+      await loadOrdersFromDb(activeUser);
+      broadcastOrderChange('PAY', { orderId: targetOrderId });
 
-    showNotice('Pembayaran berhasil diverifikasi! Pesanan otomatis masuk antrean Petugas Gudang.', 'success');
-    setActivePage('orders');
+      setIsPaymentOpen(false);
+      setActiveOrderForPayment(null);
+
+      showNotice('Konfirmasi pembayaran berhasil! Menunggu verifikasi Admin Penjualan.', 'success');
+      setActivePage('orders');
+    } catch (err) {
+      console.error('Gagal memproses pembayaran:', err.message);
+      showNotice(`Gagal memproses pembayaran: ${err.message}`, 'error');
+    }
   };
 
-  const handleCancelOrder = (orderIdentifier) => {
-    if (window.confirm('Apakah Anda yakin ingin membatalkan pesanan ini?')) {
-      const updated = updateStoredOrder(orderIdentifier, {
-        status: 'DIBATALKAN',
-      });
-      setOrders(updated);
+  const handleCancelOrder = async (orderIdentifier) => {
+    if (!window.confirm('Apakah Anda yakin ingin membatalkan pesanan ini?')) {
+      return;
+    }
+    try {
+      const activeUser = currentUser || getStoredUser();
+      const token = activeUser?.token || localStorage.getItem('cahya_agro_token');
+      await cancelOrderInDb(orderIdentifier, token);
+      await loadOrdersFromDb(activeUser);
+      await loadProductsFromDb();
+      broadcastOrderChange('CANCEL', { orderId: orderIdentifier });
+      broadcastProductChange('STOCK_SYNC');
       showNotice('Pesanan telah berhasil dibatalkan.', 'info');
+    } catch (err) {
+      console.error('Gagal membatalkan pesanan:', err.message);
+      showNotice(`Gagal membatalkan pesanan: ${err.message}`, 'error');
     }
   };
 
   // Handler: Update Pesanan dari Admin Penjualan / Gudang
-  const handleUpdateOrder = (orderIdentifier, newFields) => {
-    const updated = updateStoredOrder(orderIdentifier, newFields);
-    setOrders(updated);
-    showNotice('Status pesanan berhasil diperbarui secara terpadu.', 'success');
+  const handleUpdateOrder = async (orderIdentifier, newFields) => {
+    try {
+      const activeUser = currentUser || getStoredUser();
+      const token = activeUser?.token || localStorage.getItem('cahya_agro_token');
+      await updateOrderStatusInDb(
+        orderIdentifier,
+        {
+          status: newFields.status,
+          trackingNumber: newFields.trackingNumber,
+          shippingCourier: newFields.shippingCourier,
+        },
+        token
+      );
+      await loadOrdersFromDb(activeUser);
+      broadcastOrderChange('UPDATE', { orderId: orderIdentifier, ...newFields });
+      if (newFields.status === 'DIBAYAR') {
+        await loadProductsFromDb();
+        broadcastProductChange('STOCK_SYNC');
+        showNotice('Pembayaran berhasil! Stok produk & gudang otomatis berkurang. Silakan klik "Teruskan ke Gudang".', 'success');
+      } else {
+        showNotice('Status pesanan berhasil diperbarui secara terpadu.', 'success');
+      }
+      return true;
+    } catch (err) {
+      console.error('Gagal memperbarui status pesanan:', err.message);
+      showNotice(`Gagal memperbarui pesanan: ${err.message}`, 'error');
+      return false;
+    }
   };
 
   // Handler: Konfirmasi Penerimaan Barang oleh Pelanggan (Otomatis SELESAI di Seluruh Role)
-  const handleConfirmOrderReceived = (orderIdentifier, confirmationData = {}) => {
-    const timestamp = new Date().toLocaleString('id-ID', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
-    const receivedBy = confirmationData.receivedBy || currentUser?.fullName || 'Petani / Kelompok Tani';
-    const notes = confirmationData.notes || 'Barang diterima lengkap, segel utuh, dan sesuai pesanan';
-
-    const updated = updateStoredOrder(orderIdentifier, {
-      status: 'SELESAI',
-      receivedAt: timestamp,
-      receivedBy: receivedBy,
-      receivedNotes: notes,
-      confirmedByCustomer: true,
-      confirmationSource: 'PELANGGAN',
-      statusHistoryEntry: {
-        status: 'SELESAI',
-        timestamp,
-        actor: `Pelanggan: ${receivedBy}`,
-        notes: `Dikonfirmasi diterima oleh pelanggan via sistem Cahya Agro Niaga. ${notes}`,
-      },
-      invoice: {
-        status: 'PAID',
-        completionDate: timestamp,
-      },
-    });
-
-    setOrders(updated);
-    showNotice(
-      `Konfirmasi penerimaan barang berhasil! Pesanan ${orderIdentifier} otomatis berstatus SELESAI di sistem Admin Penjualan, Gudang, dan Kepala Cabang.`,
-      'success'
-    );
+  const handleConfirmOrderReceived = async (orderIdentifier) => {
+    try {
+      const activeUser = currentUser || getStoredUser();
+      const token = activeUser?.token || localStorage.getItem('cahya_agro_token');
+      await updateOrderStatusInDb(orderIdentifier, { status: 'SELESAI' }, token);
+      await loadOrdersFromDb(activeUser);
+      broadcastOrderChange('COMPLETE', { orderId: orderIdentifier });
+      showNotice(
+        `Konfirmasi penerimaan barang berhasil! Pesanan otomatis berstatus SELESAI di sistem Admin Penjualan, Gudang, dan Kepala Cabang.`,
+        'success'
+      );
+    } catch (err) {
+      console.error('Gagal konfirmasi penerimaan barang:', err.message);
+      showNotice(`Gagal konfirmasi penerimaan: ${err.message}`, 'error');
+    }
   };
 
-  // Handler: Batch Baru dari Petugas Gudang
-  const handleSaveBatch = (newBatch) => {
-    const updated = saveNewBatch(newBatch);
-    setBatches(updated);
-    showNotice('Batch dan tanggal kedaluwarsa fisik baru berhasil dicatat.', 'success');
+  // Handler: Batch Baru dari Petugas Gudang (Tersimpan ke PostgreSQL & sinkron ke Admin Penjualan)
+  const handleSaveBatch = async (newBatch) => {
+    try {
+      const activeUser = currentUser || getStoredUser();
+      const token = activeUser?.token || localStorage.getItem('cahya_agro_token');
+      if (newBatch.productId && token) {
+        await addInventoryBatchInDb(newBatch.productId, newBatch, token);
+        await loadProductsFromDb();
+        broadcastProductChange('BATCH_CREATE', newBatch);
+      } else {
+        const updated = saveNewBatch(newBatch);
+        setBatches(updated);
+      }
+      showNotice('Batch dan tanggal kedaluwarsa fisik baru berhasil dicatat ke database.', 'success');
+    } catch (err) {
+      console.error('Gagal menyimpan batch ke database:', err.message);
+      showNotice(`Gagal menyimpan batch: ${err.message}`, 'error');
+    }
   };
 
   // Handler: Tambah Produk Baru dari Admin Penjualan (Tersimpan ke Database via Prisma - SSOT)
@@ -591,10 +764,31 @@ export default function App() {
     setIsCheckoutOpen(true);
   };
 
-  const handleUpdateProfile = (updatedUser) => {
-    setStoredUser(updatedUser);
-    setCurrentUserState(updatedUser);
-    showNotice('Profil Anda telah berhasil diperbarui.', 'success');
+  const handleUpdateProfile = async (updatedUser) => {
+    try {
+      const activeUser = currentUser || getStoredUser();
+      const token = activeUser?.token || localStorage.getItem('cahya_agro_token');
+      if (!token) {
+        throw new Error('Sesi login tidak ditemukan. Silakan login ulang.');
+      }
+
+      const savedProfile = await updateProfileInDb(updatedUser, token);
+      const mergedUser = {
+        ...activeUser,
+        ...updatedUser,
+        ...savedProfile,
+        token,
+      };
+      setStoredUser(mergedUser);
+      setCurrentUserState(mergedUser);
+      broadcastUserChange('PROFILE_UPDATE', mergedUser);
+      showNotice('Profil Anda telah berhasil disimpan permanen ke database.', 'success');
+      return mergedUser;
+    } catch (err) {
+      console.error('Gagal memperbarui profil ke database:', err.message);
+      showNotice(`Gagal memperbarui profil: ${err.message}`, 'error');
+      throw err;
+    }
   };
 
   const handleUpdateUserAccount = async (userId, updates) => {
@@ -634,21 +828,18 @@ export default function App() {
   const handleSaveCustomer = (newCust) => {
     const updated = saveNewCustomer(newCust);
     setCustomers(updated);
-    setUsersList(getStoredUsers());
     showNotice(`Data mitra tani "${newCust.fullName}" berhasil ditambahkan.`, 'success');
   };
 
   const handleUpdateCustomer = (custId, updates) => {
     const updated = updateStoredCustomer(custId, updates);
     setCustomers(updated);
-    setUsersList(getStoredUsers());
     showNotice('Data mitra tani berhasil diperbarui.', 'success');
   };
 
   const handleDeleteCustomer = (custId) => {
     const updated = deleteStoredCustomer(custId);
     setCustomers(updated);
-    setUsersList(getStoredUsers());
     showNotice('Data mitra tani berhasil dihapus.', 'info');
   };
 

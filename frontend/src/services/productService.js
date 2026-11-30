@@ -261,3 +261,25 @@ export const createCategoryInDb = async (catData, token) => {
     throw error;
   }
 };
+
+/**
+ * 7. Mencatat Batch Inventaris Fisik Baru ke Database (Petugas Gudang)
+ */
+export const addInventoryBatchInDb = async (productId, batchData, token) => {
+  const response = await safeFetch(`/products/${productId}/batches`, {
+    method: 'POST',
+    headers: getAuthHeaders(token),
+    body: JSON.stringify({
+      batchNumber: batchData.batchNumber,
+      currentStock: Number(batchData.currentStock),
+      expirationDate: batchData.expirationDate,
+      warehouseLocation: batchData.location || batchData.warehouseLocation || 'Gudang Utama',
+    }),
+  });
+
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.success) {
+    throw new Error(result?.message || `Gagal menyimpan batch ke database (HTTP ${response.status})`);
+  }
+  return result;
+};

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, CheckCircle, Copy, Clock, QrCode, ShieldCheck } from 'lucide-react';
+import { X, CheckCircle, Copy, Clock, ShieldCheck } from 'lucide-react';
 
 export default function PaymentModal({
   isOpen,
@@ -12,20 +12,22 @@ export default function PaymentModal({
   const [copied, setCopied] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const vaNumber = `88019${order.id || 102}9810283`;
+  const bcaAccountNumber = '8575468043';
 
   const handleCopy = () => {
-    navigator.clipboard?.writeText(vaNumber);
+    navigator.clipboard?.writeText(bcaAccountNumber);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleConfirmPayment = () => {
+  const handleConfirmPayment = async () => {
+    if (isProcessing) return;
     setIsProcessing(true);
-    setTimeout(() => {
+    try {
+      await onPaymentSuccess(order.id || order.orderNumber);
+    } finally {
       setIsProcessing(false);
-      onPaymentSuccess(order.id || order.orderNumber);
-    }, 800);
+    }
   };
 
   return (
@@ -67,36 +69,28 @@ export default function PaymentModal({
             </span>
           </div>
 
-          {/* VA / QRIS Details */}
-          {order.paymentMethod === 'QRIS' ? (
-            <div className="p-4 border border-[#ded7c8] rounded-xl space-y-2 bg-white shadow-card flex flex-col items-center">
-              <QrCode className="w-24 h-24 text-agro-950" />
-              <p className="text-xs font-bold text-agro-950 font-serif">Pindai QRIS Standar Petani Indonesia</p>
-              <p className="text-[11px] text-earth-600">Dukungan GoPay, OVO, ShopeePay, Mobile Banking (BCA, BRI, Mandiri, BNI)</p>
+          {/* Detail Rekening BCA */}
+          <div className="p-4 border border-[#ded7c8] rounded-xl space-y-2.5 bg-white shadow-card text-left">
+            <div className="flex justify-between items-center">
+              <span className="text-xs font-semibold text-earth-700">Nomor Rekening BCA:</span>
+              <span className="text-[10px] font-mono font-bold text-agro-900 bg-agro-100 px-2 py-0.5 rounded">
+                VERIFIKASI REAL-TIME
+              </span>
             </div>
-          ) : (
-            <div className="p-4 border border-[#ded7c8] rounded-xl space-y-2.5 bg-white shadow-card text-left">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-semibold text-earth-700">Nomor Rekening VA ({order.paymentMethod}):</span>
-                <span className="text-[10px] font-mono font-bold text-agro-900 bg-agro-100 px-2 py-0.5 rounded">
-                  VERIFIKASI REAL-TIME
-                </span>
-              </div>
-              <div className="flex items-center justify-between p-3 bg-[#faf8f5] border border-[#e7e2d7] rounded-lg">
-                <span className="font-mono text-base font-bold text-agro-950 tracking-wider">
-                  {vaNumber}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  className="flex items-center gap-1 text-xs font-bold text-agro-700 hover:text-agro-900 touch-press"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>{copied ? 'Tersalin!' : 'Salin'}</span>
-                </button>
-              </div>
+            <div className="flex items-center justify-between p-3 bg-[#faf8f5] border border-[#e7e2d7] rounded-lg">
+              <span className="font-mono text-base font-bold text-agro-950 tracking-wider">
+                {bcaAccountNumber}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="flex items-center gap-1 text-xs font-bold text-agro-700 hover:text-agro-900 touch-press"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>{copied ? 'Tersalin!' : 'Salin'}</span>
+              </button>
             </div>
-          )}
+          </div>
 
           {/* Countdown & Security */}
           <div className="flex items-center justify-center gap-2 text-xs text-harvest-900 bg-harvest-50 p-2.5 rounded-lg border border-harvest-200">

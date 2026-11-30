@@ -9,20 +9,29 @@ export default function CustomerProfile({ currentUser, onUpdateProfile }) {
   const [city, setCity] = useState(currentUser?.city || 'Jambi');
   const [cropFocus, setCropFocus] = useState('Padi Sawah & Bawang Merah');
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const updated = {
-      ...currentUser,
-      fullName,
-      phoneNumber,
-      address,
-      city,
-      cropFocus,
-    };
-    onUpdateProfile(updated);
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2500);
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const updated = {
+        ...currentUser,
+        fullName,
+        phoneNumber,
+        address,
+        city,
+        cropFocus,
+      };
+      await onUpdateProfile(updated);
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 2500);
+    } catch {
+      // Error ditangani oleh notifikasi global di App.jsx
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (

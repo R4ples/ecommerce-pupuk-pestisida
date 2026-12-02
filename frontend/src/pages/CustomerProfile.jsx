@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { User, Mail, Phone, MapPin, Save, ShieldCheck, CheckCircle2, Sprout } from 'lucide-react';
+import { User, Mail, Phone, MapPin, Save, ShieldCheck, Sprout } from 'lucide-react';
 
 export default function CustomerProfile({ currentUser, onUpdateProfile }) {
   const [fullName, setFullName] = useState(currentUser?.fullName || 'Petani Subur Mandiri');
@@ -8,7 +8,6 @@ export default function CustomerProfile({ currentUser, onUpdateProfile }) {
   const [address, setAddress] = useState(currentUser?.address || 'Kompleks Jambi Trade Centre, Jalan Lingkar Selatan Blok D No. 17 19, Kenali Asam Bawah, Kota Baru, Kota Jambi, Jambi');
   const [city, setCity] = useState(currentUser?.city || 'Jambi');
   const [cropFocus, setCropFocus] = useState('Padi Sawah & Bawang Merah');
-  const [savedSuccess, setSavedSuccess] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -25,10 +24,8 @@ export default function CustomerProfile({ currentUser, onUpdateProfile }) {
         cropFocus,
       };
       await onUpdateProfile(updated);
-      setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 2500);
     } catch {
-      // Error ditangani oleh notifikasi global di App.jsx
+      // Error ditangani oleh notifikasi toast global di App.jsx
     } finally {
       setIsSaving(false);
     }
@@ -48,13 +45,6 @@ export default function CustomerProfile({ currentUser, onUpdateProfile }) {
           Perbarui informasi kontak dan lokasi pengantaran armada mobil operasional kantor cabang.
         </p>
       </div>
-
-      {savedSuccess && (
-        <div className="p-3.5 rounded-lg bg-agro-50 border border-agro-200 flex items-center gap-3 text-agro-900 text-xs font-semibold animate-in fade-in duration-150">
-          <CheckCircle2 className="w-5 h-5 text-agro-600 shrink-0" />
-          <span>Data profil dan domisili pengiriman lahan berhasil disimpan dan diperbarui!</span>
-        </div>
-      )}
 
       {/* Form */}
       <form onSubmit={handleSubmit} className="bg-white p-6 sm:p-8 rounded-xl border border-[#ded7c8] shadow-card space-y-5">

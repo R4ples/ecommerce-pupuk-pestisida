@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import FormalInvoiceModal from '../components/FormalInvoiceModal';
+import { toast } from 'react-toastify';
 import { 
   Package, 
   Truck, 
@@ -121,7 +122,6 @@ export default function AdminSalesDashboard({
   const [showDeleteProductModal, setShowDeleteProductModal] = useState(false);
   const [deletingProduct, setDeletingProduct] = useState(null);
   const [isSubmittingProduct, setIsSubmittingProduct] = useState(false);
-  const [productSuccessAlert, setProductSuccessAlert] = useState(null);
 
   // Form tambah produk baru (dengan upload foto & kategori lengkap)
   const initialNewProd = {
@@ -173,7 +173,7 @@ export default function AdminSalesDashboard({
   const handleSaveCustomerSubmit = (e) => {
     e.preventDefault();
     if (!customerForm.fullName || !customerForm.groupName || !customerForm.phone) {
-      alert('Mohon isi nama petani, kelompok tani, dan nomor telepon aktif!');
+      toast.warning('Mohon isi nama petani, kelompok tani, dan nomor telepon aktif!');
       return;
     }
 
@@ -191,16 +191,16 @@ export default function AdminSalesDashboard({
       } else {
         const updated = saveNewCustomer(newCust);
         setLocalCustomers(updated);
+        toast.success('Data Pelanggan / Poktan baru berhasil ditambahkan!');
       }
-      alert('Data Pelanggan / Poktan baru berhasil ditambahkan!');
     } else if (customerModalType === 'EDIT' && editingCustomerId) {
       if (onUpdateCustomer) {
         onUpdateCustomer(editingCustomerId, customerForm);
       } else {
         const updated = updateStoredCustomer(editingCustomerId, customerForm);
         setLocalCustomers(updated);
+        toast.success('Data Pelanggan / Poktan berhasil diperbarui!');
       }
-      alert('Data Pelanggan / Poktan berhasil diperbarui!');
     }
 
     setCustomerModalType(null);
@@ -214,8 +214,8 @@ export default function AdminSalesDashboard({
       } else {
         const updated = deleteStoredCustomer(cust.id);
         setLocalCustomers(updated);
+        toast.info('Data Pelanggan / Poktan telah berhasil dihapus.');
       }
-      alert('Data Pelanggan / Poktan telah berhasil dihapus.');
     }
   };
 
@@ -239,11 +239,11 @@ export default function AdminSalesDashboard({
     e.preventDefault();
     if (!selectedOrderForManualConfirm) return;
     if (!manualComplianceChecked) {
-      alert('Harap centang verifikasi pemeriksaan fisik dan kepatuhan SOP!');
+      toast.warning('Harap centang verifikasi pemeriksaan fisik dan kepatuhan SOP!');
       return;
     }
     if (!manualDocRef.trim()) {
-      alert('Harap cantumkan nomor dokumen fisik rujukan BAST / Surat Jalan!');
+      toast.warning('Harap cantumkan nomor dokumen fisik rujukan BAST / Surat Jalan!');
       return;
     }
 
@@ -285,7 +285,7 @@ export default function AdminSalesDashboard({
 
     const completedNumber = selectedOrderForManualConfirm.orderNumber;
     setSelectedOrderForManualConfirm(null);
-    alert(`Pesanan ${completedNumber} berhasil disahkan SELESAI secara manual berdasarkan BAST valid oleh ${adminIdentity}!`);
+    toast.success(`Pesanan ${completedNumber} berhasil disahkan SELESAI secara manual berdasarkan BAST valid oleh ${adminIdentity}!`);
   };
 
   // Handler Pintar Alur Aliran Pesanan Terpadu (Point 2 -> 4 -> 6)
@@ -311,7 +311,7 @@ export default function AdminSalesDashboard({
     // Point 2: Verifikasi Pembayaran jika masih MENUNGGU_PEMBAYARAN
     if (targetStatus === 'DIBAYAR') {
       if (ord.paymentStatus !== 'PAID') {
-        alert('Verifikasi gagal: Pelanggan belum mengklik konfirmasi pembayaran!');
+        toast.error('Verifikasi gagal: Pelanggan belum mengklik konfirmasi pembayaran!');
         return;
       }
       updates.paymentStatus = 'PAID';
@@ -393,7 +393,7 @@ export default function AdminSalesDashboard({
     if (ok !== false) {
       setSelectedOrderForShipment(null);
       setInputTrackingNumber('');
-      alert('Nomor surat jalan mobil kantor dan status pesanan berhasil diperbarui!');
+      toast.success('Nomor surat jalan mobil kantor dan status pesanan berhasil diperbarui!');
     }
   };
 
@@ -405,12 +405,12 @@ export default function AdminSalesDashboard({
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      alert('File harus berupa format gambar (JPG, PNG, WebP)!');
+      toast.error('File harus berupa format gambar (JPG, PNG, WebP)!');
       return;
     }
 
     if (file.size > 4 * 1024 * 1024) {
-      alert('Ukuran file maksimal 4MB!');
+      toast.error('Ukuran file maksimal 4MB!');
       return;
     }
 
@@ -438,7 +438,7 @@ export default function AdminSalesDashboard({
   const handleSaveProductSubmit = async (e) => {
     e.preventDefault();
     if (!newProd.sku || !newProd.name || !newProd.registrationNumber || !newProd.price) {
-      alert('Mohon lengkapi SKU, Nama, Izin Kementan, dan Harga Produk!');
+      toast.warning('Mohon lengkapi SKU, Nama, Izin Kementan, dan Harga Produk!');
       return;
     }
 
@@ -460,12 +460,10 @@ export default function AdminSalesDashboard({
           imageUrl: newProd.imageUrl || fallbackImage,
         });
       }
-      setProductSuccessAlert(`Data produk "${newProd.name}" berhasil disimpan ke database!`);
       setShowAddProductModal(false);
       setNewProd(initialNewProd);
-      setTimeout(() => setProductSuccessAlert(null), 5000);
-    } catch (err) {
-      alert(`Terjadi kendala saat menyimpan: ${err.message}`);
+    } catch {
+      // Error ditangani oleh notifikasi toast global di App.jsx
     } finally {
       setIsSubmittingProduct(false);
     }
@@ -498,7 +496,7 @@ export default function AdminSalesDashboard({
   const handleUpdateProductSubmit = async (e) => {
     e.preventDefault();
     if (!editProd.sku || !editProd.name || !editProd.registrationNumber || !editProd.price) {
-      alert('Mohon lengkapi SKU, Nama, Izin Kementan, dan Harga Produk!');
+      toast.warning('Mohon lengkapi SKU, Nama, Izin Kementan, dan Harga Produk!');
       return;
     }
 
@@ -511,12 +509,10 @@ export default function AdminSalesDashboard({
           stock: Number(editProd.stock),
         });
       }
-      setProductSuccessAlert(`Data produk "${editProd.name}" berhasil diperbarui di database!`);
       setShowEditProductModal(false);
       setEditProd(null);
-      setTimeout(() => setProductSuccessAlert(null), 5000);
-    } catch (err) {
-      alert(`Terjadi kendala saat memperbarui: ${err.message}`);
+    } catch {
+      // Error ditangani oleh notifikasi toast global di App.jsx
     } finally {
       setIsSubmittingProduct(false);
     }
@@ -535,12 +531,10 @@ export default function AdminSalesDashboard({
       if (onDeleteProduct) {
         await onDeleteProduct(deletingProduct.id);
       }
-      setProductSuccessAlert(`Produk "${deletingProduct.name}" berhasil dihapus dari database.`);
       setShowDeleteProductModal(false);
       setDeletingProduct(null);
-      setTimeout(() => setProductSuccessAlert(null), 5000);
-    } catch (err) {
-      alert(`Terjadi kendala saat menghapus: ${err.message}`);
+    } catch {
+      // Error ditangani oleh notifikasi toast global di App.jsx
     } finally {
       setIsSubmittingProduct(false);
     }
@@ -550,7 +544,7 @@ export default function AdminSalesDashboard({
   const handleSaveCategorySubmit = async (e) => {
     e.preventDefault();
     if (!newCategoryForm.name.trim()) {
-      alert('Mohon isi nama kategori produk!');
+      toast.warning('Mohon isi nama kategori produk!');
       return;
     }
 
@@ -561,22 +555,24 @@ export default function AdminSalesDashboard({
       description: newCategoryForm.description?.trim() || '',
     };
 
-    if (onSaveCategory) {
-      await onSaveCategory(catData);
-    }
+    try {
+      if (onSaveCategory) {
+        await onSaveCategory(catData);
+      }
 
-    // Auto set kategori ke form produk yang aktif
-    if (newProd.type === catData.type) {
-      setNewProd((prev) => ({ ...prev, category: catData.name }));
-    }
-    if (editProd && editProd.type === catData.type) {
-      setEditProd((prev) => ({ ...prev, category: catData.name }));
-    }
+      // Auto set kategori ke form produk yang aktif
+      if (newProd.type === catData.type) {
+        setNewProd((prev) => ({ ...prev, category: catData.name }));
+      }
+      if (editProd && editProd.type === catData.type) {
+        setEditProd((prev) => ({ ...prev, category: catData.name }));
+      }
 
-    setProductSuccessAlert(`Kategori "${catData.name}" berhasil disimpan ke database.`);
-    setShowAddCategoryModal(false);
-    setNewCategoryForm({ name: '', type: 'PUPUK', description: '' });
-    setTimeout(() => setProductSuccessAlert(null), 5000);
+      setShowAddCategoryModal(false);
+      setNewCategoryForm({ name: '', type: 'PUPUK', description: '' });
+    } catch {
+      // Error ditangani oleh notifikasi toast global di App.jsx
+    }
   };
 
   // Filter Pesanan: Sederhana (Semua, Dibayar, Diproses Gudang, Dikirim, Selesai, Dibatalkan)
@@ -1067,23 +1063,6 @@ export default function AdminSalesDashboard({
 
         return (
           <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-4">
-            {/* Alert Sukses Database */}
-            {productSuccessAlert && (
-              <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl flex items-center justify-between text-xs font-bold animate-in fade-in duration-200 shadow-xs">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>{productSuccessAlert}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setProductSuccessAlert(null)}
-                  className="p-1 text-emerald-600 hover:text-emerald-900 rounded-lg"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 pb-3 border-b border-slate-100">
               <div>
                 <div className="flex items-center gap-2">

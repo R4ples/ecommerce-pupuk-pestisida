@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { toast } from 'react-toastify';
 import { 
   TrendingUp, 
   DollarSign, 
@@ -108,7 +109,6 @@ export default function BranchManagerDashboard({
     },
   }));
   const [newMissionInput, setNewMissionInput] = useState('');
-  const [settingsSavedNotice, setSettingsSavedNotice] = useState(false);
 
   // 5. State Fitur "Kelola Pengguna & Hak Akses" (Single Source of Truth dari Database)
   const [localUsers, setLocalUsers] = useState(() => (Array.isArray(usersList) ? usersList : []));
@@ -169,7 +169,6 @@ export default function BranchManagerDashboard({
     groupName: '',
     city: '',
   });
-  const [userActionNotice, setUserActionNotice] = useState(null);
 
   const roleDisplayInfo = {
     Pelanggan: {
@@ -249,7 +248,7 @@ export default function BranchManagerDashboard({
     if (!editingUser || isSavingUser) return;
 
     if (!editFormData.fullName.trim()) {
-      alert('Nama lengkap pengguna wajib diisi.');
+      toast.warning('Nama lengkap pengguna wajib diisi.');
       return;
     }
 
@@ -268,23 +267,17 @@ export default function BranchManagerDashboard({
       if (onUpdateUserAccount) {
         const result = await onUpdateUserAccount(editingUser.id, updates);
         savedUser = result?.user || null;
+      } else {
+        toast.success(`Akun "${editFormData.fullName}" berhasil diperbarui.`);
       }
 
       setLocalUsers((prev) =>
         prev.map((u) => (String(u.id) === String(editingUser.id) ? { ...u, ...(savedUser || updates) } : u))
       );
 
-      setUserActionNotice({
-        type: 'success',
-        message: `Akun "${editFormData.fullName}" berhasil disimpan permanen ke database dengan peran ${roleDisplayInfo[editFormData.role]?.label || editFormData.role} dan status ${editFormData.status}.`,
-      });
       setEditingUser(null);
-      setTimeout(() => setUserActionNotice(null), 4000);
-    } catch (err) {
-      setUserActionNotice({
-        type: 'warning',
-        message: `Gagal menyimpan perubahan akun "${editFormData.fullName}": ${err.message}`,
-      });
+    } catch {
+      // Error ditangani oleh notifikasi toast global di App.jsx
     } finally {
       setIsSavingUser(false);
     }
@@ -307,22 +300,15 @@ export default function BranchManagerDashboard({
       if (onUpdateUserAccount) {
         const result = await onUpdateUserAccount(user.id, updates);
         savedUser = result?.user || null;
+      } else {
+        toast.info(`Status akun "${user.fullName}" diubah menjadi ${nextStatus}.`);
       }
 
       setLocalUsers((prev) =>
         prev.map((u) => (String(u.id) === String(user.id) ? { ...u, ...(savedUser || updates) } : u))
       );
-
-      setUserActionNotice({
-        type: nextStatus === 'AKTIF' ? 'success' : 'warning',
-        message: `Status akun "${user.fullName}" berhasil disimpan sebagai ${nextStatus === 'AKTIF' ? 'AKTIF (Dapat Login & Bertransaksi)' : 'NONAKTIF (Akses Ditangguhkan)'}.`,
-      });
-      setTimeout(() => setUserActionNotice(null), 4000);
-    } catch (err) {
-      setUserActionNotice({
-        type: 'warning',
-        message: `Gagal mengubah status akun "${user.fullName}": ${err.message}`,
-      });
+    } catch {
+      // Error ditangani oleh notifikasi toast global di App.jsx
     }
   };
 
@@ -720,9 +706,9 @@ export default function BranchManagerDashboard({
     e.preventDefault();
     if (onSaveCompanySettings) {
       onSaveCompanySettings(formData);
+    } else {
+      toast.success('Pengaturan website, visi misi, dan legalitas cabang berhasil disimpan.');
     }
-    setSettingsSavedNotice(true);
-    setTimeout(() => setSettingsSavedNotice(false), 4000);
   };
 
   const handleResetSettings = () => {
@@ -730,9 +716,9 @@ export default function BranchManagerDashboard({
       setFormData(INITIAL_COMPANY_SETTINGS);
       if (onSaveCompanySettings) {
         onSaveCompanySettings(INITIAL_COMPANY_SETTINGS);
+      } else {
+        toast.info('Pengaturan website dikembalikan ke setelan awal.');
       }
-      setSettingsSavedNotice(true);
-      setTimeout(() => setSettingsSavedNotice(false), 4000);
     }
   };
 
@@ -834,36 +820,6 @@ export default function BranchManagerDashboard({
           <span>Pengaturan Website & Visi Misi</span>
         </button>
       </div>
-
-      {/* Notice Sukses Update Settings */}
-      {settingsSavedNotice && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-4 rounded-xl flex items-center justify-between text-xs font-bold shadow-sm animate-fadeIn">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            <span>Pengaturan website, visi misi, legalitas, dan profil perusahaan berhasil disimpan dan disinkronkan secara global!</span>
-          </div>
-          <button onClick={() => setSettingsSavedNotice(false)} className="text-emerald-700 hover:text-emerald-950">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Notice Sukses Kelola User */}
-      {userActionNotice && (
-        <div className={`p-4 rounded-xl border flex items-center justify-between text-xs font-bold shadow-subtle animate-fadeIn ${
-          userActionNotice.type === 'success' 
-            ? 'bg-agro-50 border-agro-300 text-agro-950' 
-            : 'bg-harvest-50 border-harvest-300 text-harvest-950'
-        }`}>
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-5 h-5 text-agro-700 shrink-0" />
-            <span>{userActionNotice.message}</span>
-          </div>
-          <button onClick={() => setUserActionNotice(null)} className="text-earth-600 hover:text-agro-950 p-1">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
 
       {/* ============================================================== */}
       {/* TAB 1: DASHBOARD EKSEKUTIF INTERAKTIF */}

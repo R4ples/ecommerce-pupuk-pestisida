@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Truck
 } from 'lucide-react';
+import { toast } from 'react-toastify';
 
 export default function WarehouseStaffDashboard({
   currentUser,
@@ -93,11 +94,11 @@ export default function WarehouseStaffDashboard({
   const handleCreateBatch = (e) => {
     e.preventDefault();
     if (!newBatchData.sku || !newBatchData.productName) {
-      alert('Harap pilih produk saprodi terlebih dahulu!');
+      toast.warning('Harap pilih produk saprodi terlebih dahulu!');
       return;
     }
     if (!newBatchData.batchNumber || !newBatchData.expirationDate) {
-      alert('Harap lengkapi nomor batch dan tanggal kedaluwarsa!');
+      toast.warning('Harap lengkapi nomor batch dan tanggal kedaluwarsa!');
       return;
     }
 

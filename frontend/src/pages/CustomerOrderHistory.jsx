@@ -17,6 +17,7 @@ import {
   History,
   Sprout
 } from 'lucide-react';
+import { toast } from 'react-toastify';
 
 export default function CustomerOrderHistory({
   orders = [],
@@ -50,7 +51,7 @@ export default function CustomerOrderHistory({
     e.preventDefault();
     if (!confirmingOrder) return;
     if (!checklist.packaging || !checklist.quantity) {
-      alert('Harap centang verifikasi pemeriksaan fisik barang dan jumlah produk!');
+      toast.warning('Harap centang verifikasi pemeriksaan fisik barang dan jumlah produk!');
       return;
     }
 

@@ -54,7 +54,9 @@ import {
   updateProfileInDb,
   broadcastUserChange
 } from './services/authService';
-import { AlertCircle, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
+import { ToastContainer, toast } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 
 export default function App() {
   // 1. Profil Pengguna Aktif (Default sebelum login adalah null / Tamu)
@@ -397,12 +399,19 @@ export default function App() {
   const [isPaymentOpen, setIsPaymentOpen] = useState(false);
   const [activeOrderForPayment, setActiveOrderForPayment] = useState(null);
   const [selectedInvoiceOrder, setSelectedInvoiceOrder] = useState(null);
-  const [notification, setNotification] = useState(null);
   const [prefilledEmail, setPrefilledEmail] = useState('');
 
   const showNotice = (message, type = 'info') => {
-    setNotification({ message, type });
-    setTimeout(() => setNotification(null), 4000);
+    const options = { toastId: `${type}:${message}` };
+    if (type === 'success') {
+      toast.success(message, options);
+    } else if (type === 'error') {
+      toast.error(message, options);
+    } else if (type === 'warning') {
+      toast.warning(message, options);
+    } else {
+      toast.info(message, options);
+    }
   };
 
   // Auth Handlers (LOGIN HANYA DARI HALAMAN LOGIN)
@@ -847,33 +856,19 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#faf8f5] text-[#1c2a22] flex flex-col font-sans selection:bg-[#c4e0ce] selection:text-[#0d2419]">
       
-      {/* Toast Notification Responsif */}
-      {notification && (
-        <div className="fixed top-4 right-3 sm:right-4 left-3 sm:left-auto sm:max-w-md z-50 animate-in slide-in-from-top-2 duration-200 pointer-events-none">
-          <div
-            className={`p-3.5 sm:p-4 rounded-xl shadow-float flex items-start gap-3 border pointer-events-auto ${
-              notification.type === 'success'
-                ? 'bg-agro-950 text-white border-agro-800'
-                : notification.type === 'error'
-                ? 'bg-pesticide-900 text-white border-pesticide-700'
-                : notification.type === 'warning'
-                ? 'bg-harvest-950 text-harvest-100 border-harvest-800'
-                : 'bg-stone-900 text-stone-100 border-stone-800'
-            }`}
-          >
-            {notification.type === 'success' ? (
-              <CheckCircle2 className="w-5 h-5 text-agro-400 shrink-0 mt-0.5" />
-            ) : notification.type === 'warning' ? (
-              <ShieldAlert className="w-5 h-5 text-harvest-400 shrink-0 mt-0.5" />
-            ) : (
-              <AlertCircle className="w-5 h-5 text-stone-400 shrink-0 mt-0.5" />
-            )}
-            <div className="text-xs leading-relaxed font-medium">
-              {notification.message}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Notifikasi Global React Toastify */}
+      <ToastContainer
+        position="top-right"
+        autoClose={3500}
+        hideProgressBar={false}
+        newestOnTop
+        closeOnClick
+        rtl={false}
+        pauseOnFocusLoss
+        draggable
+        pauseOnHover
+        theme="colored"
+      />
 
       {/* Global Navbar */}
       <Navbar

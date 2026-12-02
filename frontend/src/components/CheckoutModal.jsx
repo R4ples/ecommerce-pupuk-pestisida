@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, MapPin, Truck, CreditCard, ShieldCheck, CheckCircle2, Sprout } from 'lucide-react';
+import { toast } from 'react-toastify';
 
 export default function CheckoutModal({
   isOpen,
@@ -28,7 +29,7 @@ export default function CheckoutModal({
     e.preventDefault();
     if (isSubmitting) return;
     if (!recipientName || !recipientPhone || !shippingAddress) {
-      alert('Mohon lengkapi nama penerima, nomor telepon, dan alamat pengiriman lahan.');
+      toast.warning('Mohon lengkapi nama penerima, nomor telepon, dan alamat pengiriman lahan.');
       return;
     }
 
